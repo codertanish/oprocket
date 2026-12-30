@@ -1,0 +1,8 @@
+{
+  "name": "@oprocket/engine-client",
+  "version": "1.0.0",
+  "description": "Node client for the OPRocket engine sidecar (real OpenRocket core over JSON-RPC/stdio)",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "license": "GPL-3.0-only"
+}

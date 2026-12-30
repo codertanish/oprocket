@@ -1,0 +1,48 @@
+plugins {
+    id 'java'
+    id 'application'
+    id 'com.github.johnrengelman.shadow' version '8.1.1'
+}
+
+// OpenRocket core (GPLv3) is built from vendor/openrocket (tag release-24.12) by scripts/build-engine.*
+def orRoot = file('../vendor/openrocket')
+
+repositories { mavenCentral() }
+
+java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+
+dependencies {
+    implementation files("${orRoot}/core/build/libs/core-24.12.jar")
+    implementation files("${orRoot}/core/libs/script-api-1.0.jar")
+    implementation 'com.google.code.gson:gson:2.11.0'
+    implementation 'org.commonmark:commonmark:0.21.0'
+    implementation 'org.slf4j:slf4j-api:2.0.12'
+    implementation 'ch.qos.logback:logback-classic:1.5.0'
+    implementation 'org.apache.commons:commons-lang3:3.12.0'
+    implementation 'com.google.inject:guice:7.0.0'
+    implementation 'com.opencsv:opencsv:5.7.1'
+    implementation 'org.graalvm.sdk:graal-sdk:23.0.3'
+    implementation 'org.graalvm.js:js-scriptengine:23.0.3'
+    implementation 'org.graalvm.js:js:23.0.3'
+    implementation 'org.graalvm.truffle:truffle-api:23.0.3'
+    implementation 'com.ibm.icu:icu4j:71.2'
+    implementation 'io.github.classgraph:classgraph:4.8.165'
+    implementation 'org.locationtech.jts:jts-core:1.19.0'
+    implementation 'de.javagl:obj:0.4.0'
+    implementation 'org.ow2.asm:asm:9.7.1'
+    implementation 'org.ow2.asm:asm-commons:9.7.1'
+    implementation 'jakarta.activation:jakarta.activation-api:2.1.2'
+    implementation 'org.glassfish.jaxb:jaxb-runtime:4.0.5'
+    implementation 'org.glassfish:jakarta.json:2.0.1'
+    implementation 'org.eclipse:yasson:2.0.1'
+}
+
+application { mainClass = 'app.oprocket.engine.Main' }
+
+shadowJar {
+    archiveBaseName = 'oprocket-engine'
+    archiveClassifier = ''
+    archiveVersion = ''
+    mergeServiceFiles()
+    manifest { attributes 'Main-Class': 'app.oprocket.engine.Main' }
+}

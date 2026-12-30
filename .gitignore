@@ -1,0 +1,9 @@
+node_modules/
+dist/
+out/
+build/
+.gradle/
+*.log
+vendor/openrocket/
+engine/build/
+.DS_Store
