@@ -4,6 +4,13 @@
 A modern desktop model-rocketry design & simulation app. **The physics is OpenRocket's own** — the app wraps the unmodified
 OpenRocket core (release-24.12) as a sidecar engine and puts a new UI and an MCP server in front of it.
 
+<p align="center">
+  <a href="demo/oprocket-demo.mp4" title="Watch the 2.5 minute demo">
+    <img src="demo/poster.png" alt="OPRocket demo video: OpenRocket .ork files, 3D view, motors, simulation, parts list and the MCP server" width="860">
+  </a>
+  <br><sub>&#9654; <a href="demo/oprocket-demo.mp4">Watch the 2.5 minute demo</a>: <code>.ork</code> files, 3D view, motors, OpenRocket simulation and the MCP server (captions and music, no voice-over)</sub>
+</p>
+
 | dir | what |
 |---|---|
 | `vendor/openrocket` | OpenRocket source @ `release-24.12` (GPLv3), built by `scripts/build-engine` (git-ignored, re-fetch with the script) |

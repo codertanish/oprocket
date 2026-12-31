@@ -25,8 +25,8 @@ const GROUPS: { title: string; open?: boolean; fields: FieldDef[] }[] = [
   { title: 'Launch rod', open: true, fields: [['launchRodLength', 'length-m'], ['launchRodAngle', 'angle'], ['launchRodDirection', 'angle'], ['launchIntoWind']] },
   { title: 'Wind', open: true, fields: [['windSpeedAverage', 'velocity'], ['windSpeedDeviation', 'velocity'], ['windTurbulenceIntensity', 'percent'], ['windDirection', 'angle']] },
   { title: 'Launch site', fields: [['launchAltitude', 'length-m'], ['launchLatitude', 'deg'], ['launchLongitude', 'deg']] },
-  { title: 'Atmosphere', fields: [['iSAAtmosphere'], ['launchTemperature', 'temperature'], ['launchPressure', 'pressure']] },
-  { title: 'Advanced', fields: [['timeStep', 'time'], ['maximumStepAngle', 'angle'], ['maxSimulationTime', 'time'], ['geodeticComputation'], ['windModelType']] }
+  { title: 'Atmospheric conditions', fields: [['iSAAtmosphere'], ['launchTemperature', 'temperature'], ['launchPressure', 'pressure']] },
+  { title: 'Simulator options', fields: [['timeStep', 'time'], ['maximumStepAngle', 'angle'], ['maxSimulationTime', 'time'], ['geodeticComputation'], ['windModelType']] }
 ]
 
 function statusDot(st: string): string {
@@ -44,7 +44,7 @@ function groupSummary(title: string, o: Record<string, unknown>, units: UnitSyst
     case 'Launch rod': return `${formatQty(units, 'length-m', Number(o['launchRodLength']))} · ${deg(o['launchRodAngle'])} tilt`
     case 'Wind': return `${formatQty(units, 'velocity', Number(o['windSpeedAverage']), { dec: 1 })} · ${nf(Number(o['windTurbulenceIntensity']) * 100, 0)} % turbulence`
     case 'Launch site': return `${formatQty(units, 'length-m', Number(o['launchAltitude']))} elevation`
-    case 'Atmosphere': return o['iSAAtmosphere'] ? 'Standard (ISA)' : `${formatQty(units, 'temperature', Number(o['launchTemperature']))} · ${formatQty(units, 'pressure', Number(o['launchPressure']))}`
+    case 'Atmospheric conditions': return o['iSAAtmosphere'] ? 'Standard (ISA)' : `${formatQty(units, 'temperature', Number(o['launchTemperature']))} · ${formatQty(units, 'pressure', Number(o['launchPressure']))}`
     default: return `${formatQty(units, 'time', Number(o['timeStep']))} step`
   }
 }
@@ -115,7 +115,7 @@ function OptionsForm({ sim, st }: { sim: SimBrief; st: OptState }): ReactNode {
         {open ? (
           <div className="og-body">
             {g.fields.map(render)}
-            {g.title === 'Advanced' ? (
+            {g.title === 'Simulator options' ? (
               <>
                 <ToggleField label="Fixed random seed" hint="Wind turbulence is random. A fixed seed gives identical results on every run." value={fixed} onChange={(b) => setFixedSeed(sim.id, b)} />
                 {fixed ? <NumberField label="Seed" kind="int" hint="Random-number seed for the wind turbulence. The same seed with the same design and conditions repeats the flight exactly." value={Number(opts['randomSeed'] ?? 0)} onCommit={(n) => push('randomSeed', Math.round(n), 350)} />

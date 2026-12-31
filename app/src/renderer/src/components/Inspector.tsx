@@ -2,7 +2,7 @@ import { memo, type ReactNode } from 'react'
 import type { Prop, TreeNode } from '@shared/types'
 import { useStore, editProp, removeComponent, duplicateComponent, removeSelected, duplicateSelected, copySelection, select } from '@/store'
 import { findNode, findParent } from '@/lib/scene'
-import { GROUP_TITLES, groupOf, humanize, isHidden, orderIndex, type GroupId } from '@/lib/labels'
+import { GROUP_TITLES, groupOf, hiddenForType, isHidden, labelFor, orderIndex, showsDiameter, type GroupId } from '@/lib/labels'
 import { formatQty, quantityFor } from '@/lib/units'
 import { NumberField, Section, SelectField, TextField, ToggleField } from './fields'
 import { Icon } from './Icon'
@@ -10,11 +10,12 @@ import { propTip } from '@/lib/partInfo'
 import { CatalogueSection } from './CatalogueSection'
 import { ColorField, Swatches } from './ColorField'
 
-const GROUP_ORDER: GroupId[] = ['shape', 'position', 'surface', 'mass', 'advanced']
+const GROUP_ORDER: GroupId[] = ['shape', 'position', 'foreShoulder', 'aftShoulder', 'surface', 'mass', 'advanced']
 
 function PropEditor({ node, prop, byName, slider = true }: { node: TreeNode; prop: Prop; byName: Map<string, Prop>; slider?: boolean }): ReactNode {
   const err = useStore((s) => s.fieldErrors[`${node.id}:${prop.name}`])
-  const label = humanize(prop.name)
+  const label = labelFor(node.type, prop.name)
+  const dia = showsDiameter(node.type, prop.name) ? 2 : 1 // OpenRocket edits diameters where the model stores radii
   const hint = propTip(prop.name)
   const set = (v: unknown, d = 0): void => editProp(node.id, prop.name, v, d)
   const auto = byName.get(prop.name + 'Automatic')
@@ -29,8 +30,8 @@ function PropEditor({ node, prop, byName, slider = true }: { node: TreeNode; pro
     case 'number':
     case 'int':
       return (
-        <NumberField label={label} kind={prop.kind} value={Number(prop.value ?? 0)} quantity={quantityFor(prop.name, prop.quantity)} readOnly={prop.readOnly}
-          error={err} hint={hint} auto={autoToggle} slider={slider} disabled={!!auto?.value && !auto.readOnly} onCommit={(v, d) => set(v, d)}
+        <NumberField label={label} kind={prop.kind} value={Number(prop.value ?? 0) * dia} quantity={quantityFor(prop.name, prop.quantity)} readOnly={prop.readOnly}
+          error={err} hint={hint} auto={autoToggle} slider={slider} disabled={!!auto?.value && !auto.readOnly} onCommit={(v, d) => set(v / dia, d)}
           min={prop.kind === 'int' && /count/i.test(prop.name) ? 1 : undefined} />
       )
     case 'boolean':
@@ -83,7 +84,7 @@ export const Inspector = memo(function Inspector(): ReactNode {
   for (const p of node.properties) {
     if (p.name === 'name') continue
     if (node.type === 'Rocket' && (p.name === 'axialMethod' || p.name === 'axialOffset' || p.name === 'customReferenceLength' && byName.get('referenceType')?.value !== 'CUSTOM')) continue
-    if (isHidden(p.name, p.readOnly)) continue
+    if (isHidden(p.name, p.readOnly) || hiddenForType(node.type, p.name)) continue
     if (autoNames.has(p.name) && byName.has(p.name.slice(0, -9))) continue // shown as an "auto" chip on its number
     // overrides are shown as toggle+value pairs; keep both but hide read-only mass duplicates
     if (p.readOnly && (p.name === 'componentMass' || p.name === 'mass')) continue

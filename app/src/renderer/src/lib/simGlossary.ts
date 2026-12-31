@@ -145,30 +145,30 @@ export const varTip = (key: string, fallback?: string): string => VARIABLE[key] 
 // ------------------------------------------------------------------ launch conditions (engine option names)
 export interface OptGloss { label: string; tip: string }
 export const OPTION: Record<string, OptGloss> = {
-  launchRodLength: { label: 'Rod length', tip: 'Length of the launch rod or rail. The rocket is guided along it; a longer rod means a faster, straighter exit (launch rod exit velocity).' },
-  launchRodAngle: { label: 'Rod tilt from vertical', tip: 'Tilt of the rod from straight up. 0° is vertical; tilting a few degrees steers the flight away from spectators.' },
-  launchRodDirection: { label: 'Rod direction (compass)', tip: 'Compass bearing the rod tilts toward (0° = north, 90° = east). Ignored when “Launch into wind” is on.' },
-  launchIntoWind: { label: 'Tilt rod into the wind', tip: 'On: the rod tilts toward the wind direction instead of using the direction above.' },
-  windSpeedAverage: { label: 'Average wind speed', tip: 'Average wind speed at the launch site. Strong wind pushes the rocket downwind and makes it weathercock into the wind.' },
-  windSpeedDeviation: { label: 'Wind gustiness (± speed)', tip: 'Standard deviation of the wind speed: how much gusts vary around the average.' },
+  launchRodLength: { label: 'Length', tip: 'Length of the launch rod or rail. The rocket is guided along it; a longer rod means a faster, straighter exit (launch rod exit velocity).' },
+  launchRodAngle: { label: 'Angle', tip: 'Tilt of the rod from straight up. 0° is vertical; tilting a few degrees steers the flight away from spectators.' },
+  launchRodDirection: { label: 'Direction', tip: 'Compass bearing the rod tilts toward (0° = north, 90° = east). Ignored when “Launch into wind” is on.' },
+  launchIntoWind: { label: 'Always launch directly up-wind or down-wind', tip: 'On: the rod tilts toward the wind direction instead of using the direction above.' },
+  windSpeedAverage: { label: 'Average windspeed', tip: 'Average wind speed at the launch site. Strong wind pushes the rocket downwind and makes it weathercock into the wind.' },
+  windSpeedDeviation: { label: 'Standard deviation', tip: 'Standard deviation of the wind speed: how much gusts vary around the average.' },
   windTurbulenceIntensity: { label: 'Turbulence intensity', tip: 'Gust variation as a % of the average wind speed.' },
-  windDirection: { label: 'Wind direction (compass)', tip: 'Compass direction of the wind (0° = north, 90° = east).' },
-  launchAltitude: { label: 'Site elevation (above sea level)', tip: 'Elevation of the launch site above sea level. Higher sites have thinner air and less drag; results (apogee) are always measured above this.' },
+  windDirection: { label: 'Wind direction', tip: 'Compass direction of the wind (0° = north, 90° = east).' },
+  launchAltitude: { label: 'Altitude', tip: 'Elevation of the launch site above sea level. Higher sites have thinner air and less drag; results (apogee) are always measured above this.' },
   launchLatitude: { label: 'Latitude', tip: 'Launch-site latitude (used for gravity and Earth rotation).' },
   launchLongitude: { label: 'Longitude', tip: 'Launch-site longitude.' },
-  iSAAtmosphere: { label: 'Standard atmosphere (ISA)', tip: 'On: air temperature and pressure follow the International Standard Atmosphere for the site elevation. Off: enter your own values.' },
-  launchTemperature: { label: 'Air temperature', tip: 'Air temperature at the launch site. Hotter air is thinner, so the rocket goes a little higher.' },
-  launchPressure: { label: 'Air pressure', tip: 'Air pressure at the launch site.' },
-  timeStep: { label: 'Simulation time step', tip: 'Time step of the flight simulator. Smaller is more precise but slower; OpenRocket shortens it automatically when needed.' },
+  iSAAtmosphere: { label: 'Use International Standard Atmosphere', tip: 'On: air temperature and pressure follow the International Standard Atmosphere for the site elevation. Off: enter your own values.' },
+  launchTemperature: { label: 'Temperature', tip: 'Air temperature at the launch site. Hotter air is thinner, so the rocket goes a little higher.' },
+  launchPressure: { label: 'Pressure', tip: 'Air pressure at the launch site.' },
+  timeStep: { label: 'Time step', tip: 'Time step of the flight simulator. Smaller is more precise but slower; OpenRocket shortens it automatically when needed.' },
   maximumStepAngle: { label: 'Maximum step angle', tip: 'Largest rotation allowed in one step; smaller values are smoother when the rocket turns quickly.' },
   maxSimulationTime: { label: 'Maximum simulation time', tip: 'Safety limit: the simulation stops after this long even if the rocket has not landed.' },
-  geodeticComputation: { label: 'Earth model', tip: 'How the Earth’s shape is treated: flat (simple), spherical or WGS84 ellipsoid.' },
-  windModelType: { label: 'Wind model', tip: 'Average wind only, or a pink-noise turbulence model around the average.' }
+  geodeticComputation: { label: 'Geodetic calculations', tip: 'How the Earth’s shape is treated: flat (simple), spherical or WGS84 ellipsoid.' },
+  windModelType: { label: 'Wind model to use', tip: 'Average wind only, or a pink-noise turbulence model around the average.' }
 }
 export const OPTION_GROUP_TIP: Record<string, string> = {
   'Launch rod': 'The rod or rail that guides the rocket during the first moments.',
   Wind: 'Average speed, gusts and direction of the wind during the flight.',
   'Launch site': 'Where you launch from: elevation and coordinates.',
-  Atmosphere: 'Air temperature and pressure. The standard atmosphere is fine unless you know the local conditions.',
-  Advanced: 'Solver settings and reproducibility (random seed for wind turbulence).'
+  'Atmospheric conditions': 'Air temperature and pressure. The standard atmosphere is fine unless you know the local conditions.',
+  'Simulator options': 'Solver settings and reproducibility (random seed for wind turbulence).'
 }
