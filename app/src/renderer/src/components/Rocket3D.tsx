@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Summary, TreeNode } from '@shared/types'
 import { buildScene3D, boundsCenter, fitDistance, PRESETS, type PresetName, type Scene3D, type Part3D, type V3, fin } from '@/lib/scene3d'
 import { paletteDrag } from '@/lib/dnd'
@@ -80,7 +81,21 @@ function finGeometry(outline: [number, number][], thickness: number): THREE.Buff
   return g
 }
 
-function cylinderGeometry(radius: number, length: number, hollow: boolean): THREE.BufferGeometry {
+/** Flat annulus in the y-z plane at x, facing +x (the visible end face of a wall). */
+function ringGeometry(inner: number, outer: number, x: number, segments = SEG): THREE.BufferGeometry {
+  const g = new THREE.RingGeometry(inner, outer, segments, 1)
+  g.rotateY(Math.PI / 2)
+  g.translate(x, 0, 0)
+  return g
+}
+
+function cylinderGeometry(radius: number, length: number, hollow: boolean, inner = 0): THREE.BufferGeometry {
+  if (inner > 0 && inner < radius) {
+    // a real tube: outer wall, bore, and an annular end face at each end so the wall thickness shows
+    const o = new THREE.CylinderGeometry(radius, radius, length, 32, 1, true); o.rotateZ(-Math.PI / 2)
+    const b = new THREE.CylinderGeometry(inner, inner, length, 32, 1, true); b.rotateZ(-Math.PI / 2)
+    return mergeGeometries([o, b, ringGeometry(inner, radius, -length / 2, 32), ringGeometry(inner, radius, length / 2, 32)], false) ?? o
+  }
   const g = new THREE.CylinderGeometry(radius, radius, length, 32, 1, hollow)
   g.rotateZ(-Math.PI / 2) // axis Y -> +X
   return g
@@ -387,6 +402,16 @@ class View3D {
           const mesh = mkMesh(part, geom, mat, false)
           mesh.position.set(0, part.cy, part.cz)
           mesh.renderOrder = ghost ? 1 : 0
+          if (part.wall > 0.00005) {
+            // wall thickness: the bore, plus an annular face at every open end (nose tips close to a point, so get none)
+            const prof = part.profile
+            const innerProf = prof.map(([x, r]) => [x, Math.max(0, r - part.wall)] as [number, number])
+            const shell = new THREE.Mesh(revolveGeometry(innerProf), mat); shell.renderOrder = mesh.renderOrder; mesh.add(shell)
+            for (const i of [0, prof.length - 1]) {
+              const ro = prof[i][1], ri = innerProf[i][1]
+              if (ro - ri > 1e-6 && ro > 1e-6) { const ring = new THREE.Mesh(ringGeometry(ri, ro, prof[i][0]), mat); ring.renderOrder = mesh.renderOrder; mesh.add(ring) }
+            }
+          }
           const entry: Entry = { mat, base: (own ? color(own) : bodyC).clone(), baseOpacity: ghost ? 0.2 : 1, lines: [], lineBase: lineC.clone() }
           if (ghost) {
             const wg = wireGeometry(part.profile)
@@ -418,7 +443,7 @@ class View3D {
         } else if (part.kind === 'cylinder') {
           const internal = part.role === 'internal'
           if (internal && !opts.internals) continue
-          const geom = cylinderGeometry(part.radius, part.length, part.hollow)
+          const geom = cylinderGeometry(part.radius, part.length, part.hollow, part.inner)
           const baseC = own ? color(own) : internal ? intC : finC
           const op = internal ? 0.38 : 1
           const mat = new THREE.MeshLambertMaterial({ color: baseC.clone(), side: THREE.DoubleSide, transparent: internal, opacity: op, depthWrite: !internal })

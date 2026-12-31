@@ -5,11 +5,11 @@ import type { TreeNode } from '@shared/types'
 export interface Pos { x: number; y: number; z: number }
 
 /** A body of revolution around the line (y, z) = (cy, cz): points are (x world, radius). */
-export interface RevolvePart { kind: 'revolve'; key: string; id: string; type: string; profile: [number, number][]; cy: number; cz: number }
+export interface RevolvePart { kind: 'revolve'; key: string; id: string; type: string; profile: [number, number][]; cy: number; cz: number; /** wall thickness (m); 0 = solid / unknown */ wall: number }
 /** A flat fin: outline in (x world, radial distance from the fin-set axis), extruded `thickness` sideways, rotated by `angle` about the axis (cy, cz). */
 export interface FinPart { kind: 'fin'; key: string; id: string; type: string; outline: [number, number][]; thickness: number; angle: number; cy: number; cz: number }
 /** A cylinder along x (internal part, launch lug, sleeve, tube fin ...). `hollow` = open-ended tube. */
-export interface CylinderPart { kind: 'cylinder'; key: string; id: string; type: string; role: 'internal' | 'external'; x0: number; length: number; radius: number; cy: number; cz: number; hollow: boolean }
+export interface CylinderPart { kind: 'cylinder'; key: string; id: string; type: string; role: 'internal' | 'external'; x0: number; length: number; radius: number; /** inner radius (m) of a tube / ring; 0 = solid */ inner: number; cy: number; cz: number; hollow: boolean }
 /** A small post pointing radially outwards (rail button): base centre (cy, cz) on the body surface, direction angle, height. */
 export interface PostPart { kind: 'post'; key: string; id: string; type: string; x: number; length: number; radius: number; cy: number; cz: number; angle: number; height: number }
 export type Part3D = RevolvePart | FinPart | CylinderPart | PostPart
@@ -82,9 +82,12 @@ export function buildScene3D(root: TreeNode): Scene3D {
       if (g.kind === 'body') {
         const prof: [number, number][] = (g.profile ?? []).map(([x, r]) => [fin(x), Math.max(0, fin(r))])
         if (prof.length > 1 && prof[prof.length - 1][0] - prof[0][0] > 0) {
+          // OpenRocket draws hollow airframe parts with their wall; a filled (solid) part has none
+          const filled = n.properties?.find((q) => q.name === 'filled')?.value === true
+          const wall = filled ? 0 : Math.max(0, fin(prop(n, 'thickness')))
           pos.forEach((p, i) => {
             const profile = prof.map(([x, r]) => [p.x + x, r] as [number, number])
-            parts.push({ kind: 'revolve', key: `${n.id}#${i}`, id: n.id, type: n.type, profile, cy: p.y, cz: p.z })
+            parts.push({ kind: 'revolve', key: `${n.id}#${i}`, id: n.id, type: n.type, profile, cy: p.y, cz: p.z, wall })
             for (const [x, r] of profile) growDisc(x, p.y, p.z, r)
           })
         }
@@ -133,6 +136,9 @@ export function buildScene3D(root: TreeNode): Scene3D {
             if (role === 'internal') hasInternals = true
             const parentPos = parent ? positions(parent) : [{ x: 0, y: 0, z: 0 }]
             const bodyR = Math.max(0, fin(prop(n, 'bodyRadius')))
+            // tubes, couplers, centering rings, engine blocks and lugs have a bore: inner radius, or outer radius minus the wall
+            const ir = fin(prop(n, 'innerRadius')), wt = fin(prop(n, 'thickness'))
+            const inner = n.type === 'MassComponent' || n.type === 'Bulkhead' ? 0 : ir > 1e-6 && ir < r - 1e-6 ? ir : wt > 1e-6 && wt < r - 1e-6 && /Tube|Coupler|Sleeve|Lug/.test(n.type) ? r - wt : 0
             pos.forEach((p, i) => {
               let { y, z } = p
               if (n.type === 'TubeFinSet') {
@@ -141,7 +147,7 @@ export function buildScene3D(root: TreeNode): Scene3D {
                 const d = Math.hypot(p.y - pj.y, p.z - pj.z)
                 if (d > 1e-7) { const k = (bodyR || d) + r; y = pj.y + ((p.y - pj.y) / d) * k; z = pj.z + ((p.z - pj.z) / d) * k }
               }
-              parts.push({ kind: 'cylinder', key: `${n.id}#${i}`, id: n.id, type: n.type, role, x0: p.x, length: Math.max(len, 0.0005), radius: r, cy: y, cz: z, hollow: n.type !== 'MassComponent' && role === 'external' })
+              parts.push({ kind: 'cylinder', key: `${n.id}#${i}`, id: n.id, type: n.type, role, x0: p.x, length: Math.max(len, 0.0005), radius: r, inner, cy: y, cz: z, hollow: n.type !== 'MassComponent' && role === 'external' })
               if (role === 'external') { growDisc(p.x, y, z, r); growDisc(p.x + len, y, z, r) }
             })
           }

@@ -32,6 +32,30 @@ test.describe('scene3d (pure)', () => {
     expect(sc.bounds.max[0]).toBeCloseTo(0.4, 3)
   })
 
+  test('wall thickness: hollow body parts carry their wall, solid ones do not, tubes and rings carry their bore', () => {
+    const wallProps = (t: number, filled = false) => [
+      { name: 'thickness', label: '', kind: 'number' as const, value: t, readOnly: false },
+      { name: 'filled', label: '', kind: 'boolean' as const, value: filled, readOnly: false }
+    ]
+    const body = (id: string, t: number, filled = false): TreeNode => ({ ...tube, id, properties: wallProps(t, filled) })
+    const part = (sc: ReturnType<typeof buildScene3D>, id: string): any => sc.parts.find((p) => p.id === id)
+    const sc = buildScene3D(rocket([body('thin', 0.0005), body('thick', 0.004), body('solid', 0.004, true)]))
+    expect(part(sc, 'thin').wall).toBeCloseTo(0.0005, 6)
+    expect(part(sc, 'thick').wall).toBeCloseTo(0.004, 6)
+    expect(part(sc, 'solid').wall).toBe(0)
+    const ring = (id: string, type: string, props: TreeNode['properties']): TreeNode =>
+      node({ id, type, absX: 0.2, length: 0.05, properties: props, geometry: { kind: 'box', length: 0.05, radius: 0.0125 } as never })
+    const num = (name: string, value: number) => ({ name, label: '', kind: 'number' as const, value, readOnly: false })
+    const sc2 = buildScene3D(rocket([{ ...tube, children: [
+      ring('cring', 'CenteringRing', [num('innerRadius', 0.009)]),
+      ring('itube', 'InnerTube', [num('thickness', 0.001)]),
+      ring('bulk', 'Bulkhead', [num('innerRadius', 0.009)])
+    ] }]))
+    expect(part(sc2, 'cring').inner).toBeCloseTo(0.009, 6)
+    expect(part(sc2, 'itube').inner).toBeCloseTo(0.0115, 6)
+    expect(part(sc2, 'bulk').inner).toBe(0)
+  })
+
   test('tube fins sit one tube radius outside the body surface; groups draw nothing', () => {
     const r = 0.0125, tr = 0.005
     const tf = node({ id: 't', type: 'TubeFinSet', absX: 0.3, length: 0.05, instances: [{ x: 0.3, y: r, z: 0 }, { x: 0.3, y: -r, z: 0 }],
