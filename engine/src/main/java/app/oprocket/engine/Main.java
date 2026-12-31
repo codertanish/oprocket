@@ -20,7 +20,19 @@ import java.nio.charset.StandardCharsets;
 public final class Main {
 	private Main() {}
 
+	/**
+	 * Design files are untrusted input. OpenRocket's loader uses the JDK XML parsers with their defaults, which resolve external
+	 * entities, so a hostile .ork could pull any local file (or URL) into the design. Design files never need external resources,
+	 * so every JAXP external access is switched off before any parser exists. Entity expansion limits stay at the JDK defaults.
+	 */
+	static void lockDownXml() {
+		for (String k : new String[] {"javax.xml.accessExternalDTD", "javax.xml.accessExternalSchema", "javax.xml.accessExternalStylesheet"}) {
+			System.setProperty(k, "");
+		}
+	}
+
 	public static void main(String[] args) throws Exception {
+		lockDownXml();
 		final PrintStream rpcOut = new PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), false, "UTF-8");
 		System.setOut(System.err); // keep stray prints / logback off the protocol channel
 

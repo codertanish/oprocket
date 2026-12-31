@@ -8,6 +8,15 @@ files:
   - out/**
   - package.json
 asar: true
+# Hardening: the packaged exe cannot be turned into a general Node runtime or debugged through flags / env vars,
+# only loads code from the signed-in-place app.asar, and checks that archive's integrity at start.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  enableCookieEncryption: true
 npmRebuild: false
 # Engine sidecar: fat jar + jlinked Java runtime (npm run runtime) + example designs
 extraResources:

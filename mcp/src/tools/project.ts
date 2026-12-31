@@ -11,6 +11,7 @@ import {
   isInsideExamples,
   listExamples,
   resolveRocketPath,
+  assertPathAllowed,
   summaryData,
   summaryText,
 } from "../rocket.js";
@@ -119,6 +120,7 @@ Safety: an existing file is only overwritten when overwrite=true. Bundled exampl
       if (isInsideExamples(target)) {
         throw new ToolError(`Refusing to write into the bundled examples directory (${examplesDir()}). Save a copy somewhere else, e.g. in your project folder.`);
       }
+      assertPathAllowed(target, "write");
       if (fs.existsSync(target) && !overwrite) {
         throw new ToolError(`${target} already exists. Pass overwrite=true to replace it, or choose a different path.`);
       }

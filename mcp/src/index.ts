@@ -6,6 +6,7 @@
  *
  * IMPORTANT: stdout carries the MCP protocol on stdio. Everything we log goes to stderr.
  */
+import { timingSafeEqual } from "node:crypto";
 import { EngineHost } from "./engine.js";
 import { createServer, SERVER_NAME, SERVER_VERSION } from "./server.js";
 
@@ -23,7 +24,7 @@ if (flag("--help") || flag("-h")) {
     `${SERVER_NAME} ${SERVER_VERSION}\n\nUsage: oprocket-mcp [--http] [--port 3333] [--host 127.0.0.1]\n\n` +
       `Environment:\n  OPROCKET_ENGINE_JAR       path to oprocket-engine.jar (default: <repo>/engine/build/libs)\n` +
       `  OPROCKET_JAVA             java executable (default: java on PATH)\n  OPROCKET_EXAMPLES_DIR     folder of example .ork files\n` +
-      `  OPROCKET_CALL_TIMEOUT_MS  per-engine-call timeout (default 300000)\n  OPROCKET_DEBUG=1          forward engine stderr\n`
+      `  OPROCKET_CALL_TIMEOUT_MS  per-engine-call timeout (default 300000)\n  OPROCKET_MCP_ROOTS        only read/write files inside these folders (separated by ; or :)\n  OPROCKET_MCP_TOKEN        bearer token required for HTTP (mandatory when --host is not loopback)\n  OPROCKET_DEBUG=1          forward engine stderr\n`
   );
   process.exit(0);
 }
@@ -61,9 +62,24 @@ async function main(): Promise<void> {
     const handler = createMcpHandler(() => createServer(host));
     const app = createMcpExpressApp();
     const nodeHandler = toNodeHandler(handler);
-    app.all("/mcp", (req, res) => void nodeHandler(req, res, req.body));
     const port = Number(value("--port") ?? process.env.PORT ?? 3333);
     const bind = value("--host") ?? "127.0.0.1";
+    // These tools read and write files, so a server reachable from other machines must authenticate its callers.
+    const loopback = ["127.0.0.1", "::1", "localhost"].includes(bind);
+    const token = process.env.OPROCKET_MCP_TOKEN;
+    if (!loopback && !token) {
+      log(`refusing to listen on ${bind} without authentication: set OPROCKET_MCP_TOKEN (clients send "Authorization: Bearer <token>"), or bind to 127.0.0.1.`);
+      process.exit(2);
+    }
+    if (token) {
+      const expected = Buffer.from(`Bearer ${token}`);
+      app.use("/mcp", (req, res, next) => {
+        const got = Buffer.from(String(req.headers.authorization ?? ""));
+        if (got.length === expected.length && timingSafeEqual(got, expected)) return next();
+        res.status(401).set("WWW-Authenticate", "Bearer").json({ jsonrpc: "2.0", error: { code: -32001, message: "Unauthorized" }, id: null });
+      });
+    }
+    app.all("/mcp", (req, res) => void nodeHandler(req, res, req.body));
     app.listen(port, bind, () => log(`listening on http://${bind}:${port}/mcp (engine starts on first tool call)`));
   } else {
     const { serveStdio } = await import("@modelcontextprotocol/server/stdio");

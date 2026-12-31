@@ -134,11 +134,52 @@ export function findExample(name: string): ExampleInfo | undefined {
   return all.find((e) => e.name.toLowerCase() === n) ?? all.find((e) => e.name.toLowerCase().includes(n));
 }
 
+/**
+ * Optional confinement: with OPROCKET_MCP_ROOTS set (folders separated by ; on Windows, : elsewhere), tools only read or
+ * write files inside those folders (bundled examples stay readable). Unset means unrestricted, which is right for a local stdio server.
+ */
+export function allowedRoots(): string[] {
+  return (process.env.OPROCKET_MCP_ROOTS ?? "").split(path.delimiter).map((r) => r.trim()).filter(Boolean).map((r) => path.resolve(r));
+}
+
+function realOrSelf(p: string): string {
+  // resolve symlinks on the deepest existing ancestor so a link inside a root cannot point outside it
+  let cur = path.resolve(p);
+  const tail: string[] = [];
+  while (!fs.existsSync(cur)) {
+    const up = path.dirname(cur);
+    if (up === cur) break;
+    tail.unshift(path.basename(cur));
+    cur = up;
+  }
+  try { cur = fs.realpathSync(cur); } catch { /* keep */ }
+  return path.join(cur, ...tail);
+}
+
+export function assertPathAllowed(p: string, what: "read" | "write"): void {
+  const roots = allowedRoots();
+  if (!roots.length) return;
+  const target = realOrSelf(p);
+  const inside = (dir: string) => {
+    const rel = path.relative(realOrSelf(dir), target);
+    return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+  };
+  const ex = examplesDir();
+  if (what === "read" && ex && inside(ex)) return;
+  if (!roots.some(inside)) {
+    throw new ToolError(`Refusing to ${what} ${path.resolve(p)}: this server only allows files inside ${roots.join(", ")} (OPROCKET_MCP_ROOTS).`);
+  }
+}
+
 /** Resolve a user-supplied rocket path; also accepts the bare name of a bundled example. */
 export function resolveRocketPath(p: string): string {
   const raw = p.trim().replace(/^"(.*)"$/, "$1");
   const abs = path.resolve(raw);
-  if (fs.existsSync(abs) && fs.statSync(abs).isFile()) return abs;
+  if (fs.existsSync(abs) && fs.statSync(abs).isFile()) {
+    if (!/\.(ork|rkt)$/i.test(abs)) throw new ToolError(`Only .ork and .rkt rocket files can be opened (got ${path.basename(abs)}).`);
+    assertPathAllowed(abs, "read");
+    return abs;
+  }
   const ex = findExample(raw);
   if (ex) return ex.path;
   const names = listExamples().map((e) => e.name);

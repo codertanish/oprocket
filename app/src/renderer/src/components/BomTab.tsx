@@ -3,7 +3,7 @@ import type { MotorDetail, MotorInfo } from '@shared/types'
 import { useStore, toast } from '@/store'
 import { rpc } from '@/lib/engine'
 import {
-  CATEGORIES, buyLinks, emptyOverrides, fmtMass, mergeRows, motorRows, toCsv, toJson, toMarkdown, toText, totalMass, treeRows,
+  CATEGORIES, buyLinks, safeUrl, emptyOverrides, fmtMass, mergeRows, motorRows, toCsv, toJson, toMarkdown, toText, totalMass, treeRows,
   type BomCategory, type BomOverrides, type BomRow
 } from '@/lib/bom'
 import { Icon } from './Icon'
@@ -133,7 +133,7 @@ export function BomTab(): ReactNode {
                       <td><input className="txt" value={r.notes} onChange={(e) => setField(r, 'notes', e.target.value)} placeholder="add a note" aria-label="Notes" /></td>
                       <td className="b" onMouseDown={(e) => e.stopPropagation()}>
                         <div className="buy">
-                          <a className="btn small" href={buyLinks(r)[0].href} target="_blank" rel="noreferrer">{r.url ? 'Open link' : 'Find'}<Icon name="external" size={12} /></a>
+                          <a className="btn small" href={buyLinks(r)[0].href} target="_blank" rel="noreferrer">{safeUrl(r.url) ? 'Open link' : 'Find'}<Icon name="external" size={12} /></a>
                           <button className="icon-btn small" aria-label="More shops" aria-expanded={buyOpen === r.key} onClick={() => setBuyOpen(buyOpen === r.key ? null : r.key)}><Icon name="down" size={12} /></button>
                           {buyOpen === r.key ? (
                             <div className="buy-menu" role="menu">

@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, dialog, nativeTheme, shell, session, clipb
 import { join, extname } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import { EngineManager } from './engine'
-import { addRecent, listExamples, pickOpen, pickSave, readRecent, removeRecent, revealFile } from './files'
+import { addRecent, approve, isApproved, listExamples, pickOpen, pickSave, readRecent, removeRecent, revealFile } from './files'
 import { buildMenu } from './menu'
 import { IPC, type DocStateReport, type MenuAction } from '../shared/types'
 
@@ -34,6 +34,7 @@ function refreshMenu(): void {
 }
 
 function openPathInRenderer(p: string): void {
+  approve(p)
   if (win && !win.isDestroyed() && !win.webContents.isLoading()) {
     if (win.isMinimized()) win.restore()
     win.focus()
@@ -50,6 +51,29 @@ function applyZoom(): void {
   const f = Math.round(Math.min(1.75, Math.max(0.8, auto * zoomBias)) * 20) / 20
   if (Math.abs(win.webContents.getZoomFactor() - f) > 0.001) win.webContents.setZoomFactor(f)
 }
+
+/** Only plain https links leave the app (no credentials in the URL, no other schemes). */
+function openExternalSafe(url: string): void {
+  try {
+    const u = new URL(url)
+    if (u.protocol === 'https:' && !u.username && !u.password) void shell.openExternal(u.href)
+  } catch { /* not a URL */ }
+}
+
+/** True for messages from our own window's own page (not a child frame, not some other page). */
+function trusted(e: { sender: Electron.WebContents; senderFrame?: Electron.WebFrameMain | null }): boolean {
+  if (!win || win.isDestroyed() || e.sender !== win.webContents) return false
+  const f = e.senderFrame
+  if (!f || f !== win.webContents.mainFrame) return false
+  const url = f.url
+  if (app.isPackaged || !process.env.ELECTRON_RENDERER_URL) return url.startsWith('file://')
+  return url.startsWith(process.env.ELECTRON_RENDERER_URL)
+}
+
+const str = (v: unknown, max = 1024): string => { if (typeof v !== 'string' || v.length > max) throw new Error('Bad argument'); return v }
+const BIG = 64 * 1024 * 1024
+/** Methods that take a file path may only touch files the user chose (see files.ts). */
+const PATH_METHODS = new Set(['doc.open', 'doc.save', 'sim.exportCsv'])
 
 function createWindow(): void {
   win = new BrowserWindow({
@@ -74,12 +98,13 @@ function createWindow(): void {
   win.webContents.on('did-finish-load', applyZoom)
   win.on('page-title-updated', (e) => e.preventDefault())
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//.test(url)) void shell.openExternal(url)
+    openExternalSafe(url)
     return { action: 'deny' }
   })
-  win.webContents.on('will-navigate', (e, url) => {
-    if (url !== win?.webContents.getURL()) e.preventDefault()
-  })
+  const lockNavigation = (e: { preventDefault(): void }, url: string): void => { if (url !== win?.webContents.getURL()) e.preventDefault() }
+  win.webContents.on('will-navigate', lockNavigation)
+  win.webContents.on('will-redirect', lockNavigation)
+  win.webContents.on('will-attach-webview', (e) => e.preventDefault())
   win.on('close', (e) => {
     if (forceClose || !docState.dirty) return
     e.preventDefault()
@@ -135,48 +160,77 @@ async function saveActive(): Promise<boolean> {
 }
 
 function registerIpc(): void {
-  ipcMain.handle(IPC.engineCall, (_e, method: string, params: Record<string, unknown>) => engine.call(method, params))
-  ipcMain.handle(IPC.engineStatus, () => engine.getStatus())
-  ipcMain.handle(IPC.engineRestart, () => engine.restart())
+  const handle = (channel: string, fn: (...a: any[]) => unknown): void => {
+    ipcMain.handle(channel, (e, ...a) => {
+      if (!trusted(e)) throw new Error('Blocked: untrusted sender')
+      return fn(...a)
+    })
+  }
+  const on = (channel: string, fn: (...a: any[]) => void): void => {
+    ipcMain.on(channel, (e, ...a) => { if (trusted(e)) fn(...a) })
+  }
+
+  handle(IPC.engineCall, (method: unknown, params: unknown) => {
+    const m = str(method, 80)
+    if (!/^[a-z]+\.[A-Za-z]+$/.test(m)) throw new Error('Bad method')
+    const p = params && typeof params === 'object' && !Array.isArray(params) ? (params as Record<string, unknown>) : {}
+    if (PATH_METHODS.has(m) && p.path !== undefined && !isApproved(p.path)) {
+      return { ok: false, error: { code: -3, message: 'That file was not chosen through the app (use Open or Save As).' } }
+    }
+    return engine.call(m, p)
+  })
+  handle(IPC.engineStatus, () => engine.getStatus())
+  handle(IPC.engineRestart, () => engine.restart())
   engine.onStatus((s) => send(IPC.engineStatusEvent, s))
 
-  ipcMain.handle(IPC.pickOpen, () => pickOpen(win))
-  ipcMain.handle(IPC.pickSaveAs, (_e, name: string) => pickSave(win, name, 'ork', 'OpenRocket design'))
-  ipcMain.handle(IPC.pickSaveCsv, (_e, name: string) => pickSave(win, name, 'csv', 'CSV'))
-  ipcMain.handle(IPC.savePng, async (_e, name: string, dataUrl: string) => {
-    const p = await pickSave(win, name, 'png', 'PNG image')
+  handle(IPC.pickOpen, () => pickOpen(win))
+  handle(IPC.pickSaveAs, (name: unknown) => pickSave(win, str(name, 200), 'ork', 'OpenRocket design'))
+  handle(IPC.pickSaveCsv, (name: unknown) => pickSave(win, str(name, 200), 'csv', 'CSV'))
+  handle(IPC.savePng, async (name: unknown, dataUrl: unknown) => {
+    const d = str(dataUrl, BIG)
+    if (!d.startsWith('data:image/png;base64,')) throw new Error('Bad image')
+    const p = await pickSave(win, str(name, 200), 'png', 'PNG image')
     if (!p) return null
-    writeFileSync(p, Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64'))
+    writeFileSync(p, Buffer.from(d.slice('data:image/png;base64,'.length), 'base64'))
     return p
   })
-  ipcMain.handle(IPC.saveText, async (_e, name: string, ext: string, label: string, text: string) => {
-    const p = await pickSave(win, name, ext.replace(/[^a-z0-9]/gi, '') || 'txt', label)
+  handle(IPC.saveText, async (name: unknown, ext: unknown, label: unknown, text: unknown) => {
+    const t = str(text, BIG)
+    const e = str(ext, 12).replace(/[^a-z0-9]/gi, '') || 'txt'
+    if (/^(exe|bat|cmd|com|ps1|vbs|js|jse|wsf|msi|scr|lnk|reg|dll|sh|command)$/i.test(e)) throw new Error('That file type is not allowed')
+    const p = await pickSave(win, str(name, 200), e, str(label, 80))
     if (!p) return null
-    writeFileSync(p, text, 'utf8')
+    writeFileSync(p, t, 'utf8')
     return p
   })
-  ipcMain.handle(IPC.clipboardWrite, async (_e, c: { text?: string; imageDataUrl?: string }) => {
+  handle(IPC.clipboardWrite, async (c: unknown) => {
+    const o = (c && typeof c === 'object' ? c : {}) as { text?: unknown; imageDataUrl?: unknown }
     const item: Record<string, string | Blob> = {}
-    if (c.text !== undefined) item['text/plain'] = c.text
-    if (c.imageDataUrl) item['image/png'] = new Blob([Buffer.from(c.imageDataUrl.replace(/^data:image\/png;base64,/, ''), 'base64')], { type: 'image/png' })
+    if (o.text !== undefined) item['text/plain'] = str(o.text, BIG)
+    if (o.imageDataUrl) {
+      const d = str(o.imageDataUrl, BIG)
+      if (!d.startsWith('data:image/png;base64,')) throw new Error('Bad image')
+      item['image/png'] = new Blob([Buffer.from(d.slice('data:image/png;base64,'.length), 'base64')], { type: 'image/png' })
+    }
     if (Object.keys(item).length) await clipboard.write([new ClipboardItem(item)])
   })
-  ipcMain.handle(IPC.recent, () => readRecent())
-  ipcMain.handle(IPC.addRecent, (_e, p: string) => { const r = addRecent(p); refreshMenu(); return r })
-  ipcMain.handle(IPC.removeRecent, (_e, p: string) => { const r = removeRecent(p); refreshMenu(); return r })
-  ipcMain.handle(IPC.examples, () => listExamples())
-  ipcMain.handle(IPC.reveal, (_e, p: string) => revealFile(p))
+  handle(IPC.recent, () => readRecent())
+  handle(IPC.addRecent, (p: unknown) => { if (!isApproved(p)) return readRecent(); const r = addRecent(p as string); refreshMenu(); return r })
+  handle(IPC.removeRecent, (p: unknown) => { const r = removeRecent(str(p, 4096)); refreshMenu(); return r })
+  handle(IPC.examples, () => listExamples())
+  handle(IPC.reveal, (p: unknown) => revealFile(str(p, 4096)))
 
-  ipcMain.on(IPC.docReport, (_e, s: DocStateReport) => {
-    docState = s
+  on(IPC.docReport, (s: DocStateReport) => {
+    if (!s || typeof s !== 'object') return
+    docState = { docId: typeof s.docId === 'string' ? s.docId : null, name: String(s.name ?? 'OPRocket').slice(0, 200), path: typeof s.path === 'string' ? s.path : null, dirty: !!s.dirty }
     if (win && !win.isDestroyed()) {
-      win.setTitle(`${s.dirty ? '● ' : ''}${s.name} — OPRocket`)
-      win.setDocumentEdited(s.dirty)
+      win.setTitle(`${docState.dirty ? '● ' : ''}${docState.name} — OPRocket`)
+      win.setDocumentEdited(docState.dirty)
     }
   })
-  ipcMain.handle(IPC.docConfirmDiscard, (_e, name: string) => confirmDiscard(name))
-  ipcMain.handle(IPC.pendingOpen, () => { const p = pendingOpen; pendingOpen = null; return p })
-  ipcMain.on(IPC.setTheme, (_e, t: 'system' | 'light' | 'dark') => { nativeTheme.themeSource = t })
+  handle(IPC.docConfirmDiscard, (name: unknown) => confirmDiscard(str(name, 200)))
+  handle(IPC.pendingOpen, () => { const p = pendingOpen; pendingOpen = null; return p })
+  on(IPC.setTheme, (t: unknown) => { if (t === 'system' || t === 'light' || t === 'dark') nativeTheme.themeSource = t })
 }
 
 const gotLock = app.requestSingleInstanceLock()
@@ -188,10 +242,13 @@ if (!gotLock) {
     if (p) openPathInRenderer(p)
     else if (win) { if (win.isMinimized()) win.restore(); win.focus() }
   })
-  app.on('open-file', (e, p) => { e.preventDefault(); openPathInRenderer(p) })
+  app.on('open-file', (e, p) => { e.preventDefault(); if (['.ork', '.rkt'].includes(extname(p).toLowerCase())) openPathInRenderer(p) })
 
   void app.whenReady().then(() => {
     app.setAppUserModelId('app.oprocket.desktop')
+    // the app needs no camera, microphone, geolocation, notifications, etc.
+    session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false))
+    session.defaultSession.setPermissionCheckHandler(() => false)
     session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
       const dev = !app.isPackaged
       cb({
@@ -199,13 +256,14 @@ if (!gotLock) {
           ...details.responseHeaders,
           'Content-Security-Policy': [
             dev
-              ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: http:"
-              : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:"
+              ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: http:; object-src 'none'; base-uri 'none'; form-action 'none'"
+              : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'"
           ]
         }
       })
     })
     pendingOpen = orkFromArgv(process.argv)
+    if (pendingOpen) approve(pendingOpen)
     registerIpc()
     refreshMenu()
     createWindow()

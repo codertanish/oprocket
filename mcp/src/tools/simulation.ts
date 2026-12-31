@@ -16,7 +16,7 @@ import {
   type StabilityResult,
 } from "../model.js";
 import { nearlyEqual, planEdits, type PlannedEdit } from "../props.js";
-import { fetchConfigs, fetchRocket, isInsideExamples, examplesDir } from "../rocket.js";
+import { fetchConfigs, fetchRocket, isInsideExamples, examplesDir, assertPathAllowed } from "../rocket.js";
 import {
   DEFAULT_VARIABLES,
   formatResults,
@@ -373,6 +373,7 @@ You may pass 'options' (same as oprocket_set_simulation_options) to change launc
       let target = path.resolve(p);
       if (!/\.csv$/i.test(target)) target += ".csv";
       if (isInsideExamples(target)) throw new ToolError(`Refusing to write into the bundled examples directory (${examplesDir()}).`);
+      assertPathAllowed(target, "write");
       if (fs.existsSync(target) && !overwrite) throw new ToolError(`${target} already exists. Pass overwrite=true or choose another path.`);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       const res = await call<{ path: string }>("sim.exportCsv", { docId: rocket_id, simId: sim.id, path: target });

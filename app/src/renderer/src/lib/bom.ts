@@ -134,10 +134,19 @@ function searchTerm(r: BomRow): string {
   return `model rocket ${r.type.toLowerCase()} ${dim}`.trim()
 }
 
+/** Only plain web links are ever followed or exported: no javascript:, file:, data:, or links with embedded credentials. */
+export function safeUrl(u: string): string {
+  try {
+    const x = new URL(u.trim())
+    return (x.protocol === 'https:' || x.protocol === 'http:') && !x.username && !x.password ? x.href : ''
+  } catch { return '' }
+}
+
 export function buyLinks(r: BomRow): BuyLink[] {
   const q = searchTerm(r)
   const links: BuyLink[] = []
-  if (r.url) links.push({ id: 'saved', label: 'Saved link', href: r.url })
+  const saved = safeUrl(r.url)
+  if (saved) links.push({ id: 'saved', label: 'Saved link', href: saved })
   if (r.category === 'Motors') {
     links.push(
       { id: 'tc', label: 'ThrustCurve', href: `https://www.thrustcurve.org/motors/search.html?q=${enc(`${r.manufacturer} ${r.partNo}`.trim())}` },
@@ -179,16 +188,20 @@ export function toJson(rocketName: string, rows: BomRow[], u: UnitSystem): strin
     note: 'Buy links are search links, not endorsements. Mass is the OpenRocket-computed mass of each part (SI, kg).',
     items: rows.map((r) => ({
       category: r.category, name: r.name, type: r.type, quantity: r.qty, dimensions: r.dims, material: r.material || undefined,
-      manufacturer: r.manufacturer || undefined, partNumber: r.partNo || undefined, url: r.url || buyLinks(r)[0]?.href,
+      manufacturer: r.manufacturer || undefined, partNumber: r.partNo || undefined, url: buyLinks(r)[0]?.href,
       massEachKg: r.massEach ?? undefined, notes: r.notes || undefined, custom: r.custom
     }))
   }, null, 2)
 }
 
-const csvCell = (s: string): string => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
+/** Part names and notes can come from a downloaded design file, so a cell that a spreadsheet would run as a formula is defused. */
+const csvCell = (raw: string): string => {
+  const s = /^[=+\-@\t\r]/.test(raw) && !/^-?\d+(\.\d+)?$/.test(raw) ? `'${raw}` : raw
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
 export function toCsv(rows: BomRow[]): string {
   const head = ['Category', 'Name', 'Type', 'Qty', 'Dimensions', 'Material', 'Manufacturer', 'Part no.', 'Link', 'Notes']
-  return [head, ...rows.map((r) => [r.category, r.name, r.type, String(r.qty), r.dims, r.material, r.manufacturer, r.partNo, r.url || buyLinks(r)[0]?.href || '', r.notes])]
+  return [head, ...rows.map((r) => [r.category, r.name, r.type, String(r.qty), r.dims, r.material, r.manufacturer, r.partNo, buyLinks(r)[0]?.href || '', r.notes])]
     .map((l) => l.map(csvCell).join(',')).join('\n')
 }
 
@@ -199,8 +212,9 @@ export function toMarkdown(rocketName: string, rows: BomRow[]): string {
     if (!rs.length) continue
     out.push(`## ${c}`, '', '| Qty | Part | Details | Source |', '|---:|---|---|---|')
     for (const r of rs) {
-      const link = r.url || buyLinks(r)[0]?.href
-      out.push(`| ${r.qty} | ${r.name}${r.manufacturer ? ` (${r.manufacturer}${r.partNo ? ' ' + r.partNo : ''})` : ''} | ${[r.dims, r.material, r.notes].filter(Boolean).join(' · ')} | ${link ? `[search](${link})` : ''} |`)
+      const link = buyLinks(r)[0]?.href
+      const md = (t: string): string => t.replace(/[\r\n]+/g, ' ').replace(/([|\\`*_\[\]<>])/g, '\\$1')
+      out.push(`| ${r.qty} | ${md(r.name + (r.manufacturer ? ` (${r.manufacturer}${r.partNo ? ' ' + r.partNo : ''})` : ''))} | ${md([r.dims, r.material, r.notes].filter(Boolean).join(' · '))} | ${link ? `[${r.url && safeUrl(r.url) ? 'link' : 'search'}](${link.replace(/[()\s]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())})` : ''} |`)
     }
     out.push('')
   }
