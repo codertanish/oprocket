@@ -1,4 +1,3 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
 
 # OPRocket
 
@@ -37,4 +36,4 @@ The engine jar contains OpenRocket's 927 core classes byte-for-byte (checked in 
 against flights stored by OpenRocket's own GUI in the example files (statistically, tolerances in `verification/REPORT.md`),
 and against hand-computed Barrowman/kinematics/impulse checks.
 
-License: GPL-3.0 (derived from OpenRocket). Created in [T3 Code](https://t3.codes).
+License: GPL-3.0 (derived from OpenRocket). All simulation credit goes to OpenRocket.
