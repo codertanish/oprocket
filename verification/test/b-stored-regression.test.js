@@ -89,9 +89,16 @@ for (const file of exampleFiles()) {
         const okStat = Math.abs(em - st) <= 3 * es + 6e-4;
         rec.rows.push({ layer: 'B', suite: 'stored-regression', group: 'B2 stored vs re-sim', item, metric: `${k}: stored vs engine mean of ${e.length} (sd ${(es / Math.abs(st || 1) * 100).toFixed(2)}%)`, expected: st, actual: em, absErr: Math.abs(em - st), relErr: Math.abs(em - st) / Math.max(Math.abs(st), 1e-12), tol: { rel: TOL[k], sigma: 3 }, pass: okTol || okStat, note: okTol ? `within documented ${(TOL[k] * 100).toFixed(1)}% tolerance${okStat ? ' and within 3 sigma of the wind ensemble' : ''}` : okStat ? 'outside the nominal % tolerance but within 3 sigma of the engine wind ensemble (turbulence realization noise)' : 'FAIL: neither within tolerance nor within 3 sigma' });
         // B3: engine ensemble vs reference ensemble: |diff of means| <= 4 SE (SE from both samples) + 0.05% rounding floor
-        const se = Math.sqrt(es ** 2 / e.length + rsd ** 2 / R.length);
-        const lim = 4 * se + 5e-4 * Math.abs(rm) + 1e-9;
-        rec.flag('B3 engine vs oracle', item, `${k}: engine mean ${em.toPrecision(7)} vs reference mean ${rm.toPrecision(7)} (|d|=${Math.abs(em - rm).toExponential(2)} <= 4SE+0.05% = ${lim.toExponential(2)})`, Math.abs(em - rm) <= lim, `n=${e.length}/${R.length}`);
+        const v1 = es ** 2 / e.length, v2 = rsd ** 2 / R.length;
+        const se = Math.sqrt(v1 + v2);
+        // 4 sigma is the intended false-alarm rate (about 6e-5 per comparison). With only 6-8 samples per ensemble the mean difference follows a
+        // Student t distribution, whose tails are far heavier, so the same rate needs a wider bound: Welch-Satterthwaite degrees of freedom and the
+        // Cornish-Fisher expansion of the t quantile at z = 4.
+        const nu = se > 0 ? (v1 + v2) ** 2 / (v1 ** 2 / Math.max(e.length - 1, 1) + v2 ** 2 / Math.max(R.length - 1, 1)) : 1e6;
+        const zc = 4;
+        const tq = zc + (zc ** 3 + zc) / (4 * nu) + (5 * zc ** 5 + 16 * zc ** 3 + 3 * zc) / (96 * nu ** 2) + (3 * zc ** 7 + 19 * zc ** 5 + 17 * zc ** 3 - 15 * zc) / (384 * nu ** 3);
+        const lim = tq * se + 5e-4 * Math.abs(rm) + 1e-9;
+        rec.flag('B3 engine vs oracle', item, `${k}: engine mean ${em.toPrecision(7)} vs reference mean ${rm.toPrecision(7)} (|d|=${Math.abs(em - rm).toExponential(2)} <= ${tq.toFixed(1)}SE+0.05% = ${lim.toExponential(2)})`, Math.abs(em - rm) <= lim, `n=${e.length}/${R.length}`);
         rec.info('B2 detail', item, `${k} rel dev (engine mean - stored)`, (dev * 100).toFixed(3) + '%');
       }
 

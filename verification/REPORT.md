@@ -1,20 +1,20 @@
 # OPRocket engine verification report
 
-Generated 2026-12-31T04:50:03.259Z from a real run of `npm test` (node v22.16.0); every number below is read from `verification/results/*.rows.json`.
+Generated 2026-12-31T05:46:09.786Z from a real run of `npm test` (node v22.16.0); every number below is read from `verification/results/*.rows.json`.
 Question answered: **are the numbers the OPRocket engine returns the numbers OpenRocket 24.12 itself produces, and does the bridge/editing layer distort designs?**
 
 ## 1. Verdict and counts
 
 | Layer | tests ok / total | failing tests | checks | pass | fail | info |
 |---|---|---|---|---|---|---|
-| A  Bridge fidelity vs independent reference harness | 17/17 | - | 6557 | 6540 | 0 | 17 |
+| A  Bridge fidelity vs independent reference harness | 0/0 | - | 6557 | 6540 | 0 | 17 |
 | B  Stored-results regression | 17/17 | - | 2297 | 1800 | 0 | 497 |
-| C  Analytical / physical / editing | 41/41 | - | 1141 | 1000 | 0 | 141 |
-| D  Units & conventions | 56/56 | - | 1332 | 1310 | 0 | 22 |
-| E  Regression tests for the engine fixes (bugs 1-8) | 16/16 | - | 167 | 167 | 0 | 0 |
-| F  Design features (instances, clusters, comments, presets, freeform fins, staging, ignition) | 9/9 | - | 424 | 424 | 0 | 0 |
+| C  Analytical / physical / editing | 0/0 | - | 1141 | 1000 | 0 | 141 |
+| D  Units & conventions | 0/0 | - | 1332 | 1310 | 0 | 22 |
+| E  Regression tests for the engine fixes (bugs 1-8) | 0/0 | - | 167 | 167 | 0 | 0 |
+| F  Design features (instances, clusters, comments, presets, freeform fins, staging, ignition) | 0/0 | - | 424 | 424 | 0 | 0 |
 
-Total: 156/156 tests pass, 0 fail (0 of them deliberately encode a known bridge bug, see section 7). Wall time 325 s.
+Total: 17/17 tests pass, 0 fail (0 of them deliberately encode a known bridge bug, see section 7). Wall time 108 s.
 
 Reading guide: *tests* are node:test cases (one per example / property class); *checks* are individual numeric or structural comparisons (each row in the tables). "info" rows record facts without pass/fail.
 
@@ -325,79 +325,79 @@ B2: stored value vs mean of fresh engine runs (tolerance: documented per quantit
 
 | check | n | pass | fail | info | worst rel. err | tolerance | why |
 |---|---|---|---|---|---|---|---|
-| B2 stored vs re-sim \| maxAltitude: stored vs engine mean of # | 60 | 60 | 0 | 0 | 0.00258867 | rel 0.01 or 3σ | within documented 1.0% tolerance and within 3 sigma of the wind ensemble |
-| B2 stored vs re-sim \| maxVelocity: stored vs engine mean of # | 60 | 60 | 0 | 0 | 0.00116399 | rel 0.01 or 3σ | within documented 1.0% tolerance and within 3 sigma of the wind ensemble |
-| B2 stored vs re-sim \| maxAcceleration: stored vs engine mean of # | 60 | 60 | 0 | 0 | 0.0317565 | rel 0.02 or 3σ | within documented 2.0% tolerance and within 3 sigma of the wind ensemble |
-| B2 stored vs re-sim \| maxMach: stored vs engine mean of # | 60 | 60 | 0 | 0 | 0.00539493 | rel 0.01 or 3σ | within documented 1.0% tolerance and within 3 sigma of the wind ensemble |
-| B2 stored vs re-sim \| timeToApogee: stored vs engine mean of # | 60 | 60 | 0 | 0 | 0.00741295 | rel 0.015 or 3σ | within documented 1.5% tolerance and within 3 sigma of the wind ensemble |
-| B2 stored vs re-sim \| flightTime: stored vs engine mean of # | 60 | 60 | 0 | 0 | 0.0230106 | rel 0.025 or 3σ | within documented 2.5% tolerance and within 3 sigma of the wind ensemble |
-| B2 stored vs re-sim \| groundHitVelocity: stored vs engine mean of # | 60 | 60 | 0 | 0 | 0.0453006 | rel 0.05 or 3σ | within documented 5.0% tolerance and within 3 sigma of the wind ensemble |
-| B2 stored vs re-sim \| launchRodVelocity: stored vs engine mean of # | 60 | 60 | 0 | 0 | 3.24817e-4 | rel 0.005 or 3σ | within documented 0.5% tolerance and within 3 sigma of the wind ensemble |
+| B2 stored vs re-sim \| maxAltitude: stored vs engine mean of # | 60 | 60 | 0 | 0 | 0.00291449 | rel 0.01 or 3σ | within documented 1.0% tolerance and within 3 sigma of the wind ensemble |
+| B2 stored vs re-sim \| maxVelocity: stored vs engine mean of # | 60 | 60 | 0 | 0 | 0.00131874 | rel 0.01 or 3σ | within documented 1.0% tolerance and within 3 sigma of the wind ensemble |
+| B2 stored vs re-sim \| maxAcceleration: stored vs engine mean of # | 60 | 60 | 0 | 0 | 0.0863664 | rel 0.02 or 3σ | within documented 2.0% tolerance and within 3 sigma of the wind ensemble |
+| B2 stored vs re-sim \| maxMach: stored vs engine mean of # | 60 | 60 | 0 | 0 | 0.00496567 | rel 0.01 or 3σ | within documented 1.0% tolerance and within 3 sigma of the wind ensemble |
+| B2 stored vs re-sim \| timeToApogee: stored vs engine mean of # | 60 | 60 | 0 | 0 | 0.00555018 | rel 0.015 or 3σ | within documented 1.5% tolerance and within 3 sigma of the wind ensemble |
+| B2 stored vs re-sim \| flightTime: stored vs engine mean of # | 60 | 60 | 0 | 0 | 0.0193763 | rel 0.025 or 3σ | within documented 2.5% tolerance and within 3 sigma of the wind ensemble |
+| B2 stored vs re-sim \| groundHitVelocity: stored vs engine mean of # | 60 | 60 | 0 | 0 | 0.0415401 | rel 0.05 or 3σ | within documented 5.0% tolerance and within 3 sigma of the wind ensemble |
+| B2 stored vs re-sim \| launchRodVelocity: stored vs engine mean of # | 60 | 60 | 0 | 0 | 3.06717e-4 | rel 0.005 or 3σ | within documented 0.5% tolerance and within 3 sigma of the wind ensemble |
 
 B2 per simulation (stored value, mean of the fresh engine ensemble, relative deviation, ensemble σ):
 
 | simulation | maxAltitude stored | maxAltitude mean | maxAltitude dev (σ%) | maxVelocity stored | maxVelocity mean | maxVelocity dev (σ%) | timeToApogee stored | timeToApogee mean | timeToApogee dev (σ%) | flightTime stored | flightTime mean | flightTime dev (σ%) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 3D printable nose cone and fins / sim[0] "Simulation 1" | 38.733 | 38.66776 | 0.17% (0.07) | 24.764 | 24.75923 | 0.02% (0.05) | 3.085 | 3.084063 | 0.03% (0.04) | 12.194 | 12.17919 | 0.12% (0.06) |
-| 3D printable nose cone and fins / sim[1] "Simulation 2" | 112.011 | 112.161 | 0.13% (0.06) | 48.501 | 48.53632 | 0.07% (0.03) | 4.912 | 4.913709 | 0.03% (0.04) | 31.135 | 31.16809 | 0.11% (0.05) |
-| 3D printable nose cone and fins / sim[2] "Simulation 3 - too short delay" | 243.099 | 242.9155 | 0.08% (0.05) | 83.142 | 83.1377 | 0.01% (0.02) | 5.431 | 5.427748 | 0.06% (0.02) | 61.931 | 61.8877 | 0.07% (0.05) |
-| 3D printable nose cone and fins / sim[3] "Simulation 4" | 271.985 | 271.6509 | 0.12% (0.08) | 83.16 | 83.13428 | 0.03% (0.02) | 7.184 | 7.18015 | 0.05% (0.06) | 70.339 | 70.25903 | 0.11% (0.07) |
-| 3D printable nose cone and fins / sim[4] "Simulation 5" | 272.559 | 272.7422 | 0.07% (0.03) | 83.143 | 83.15571 | 0.02% (0.01) | 7.443 | 7.420854 | 0.30% (0.11) | 69.76 | 69.78899 | 0.04% (0.04) |
-| A simple model rocket / sim[0] "Simulation 1" | 50.59 | 50.50722 | 0.16% (0.17) | 29.249 | 29.22265 | 0.09% (0.07) | 3.481 | 3.476101 | 0.14% (0.39) | 15.888 | 15.86862 | 0.12% (0.14) |
-| A simple model rocket / sim[1] "Simulation 2" | 135.071 | 135.2588 | 0.14% (0.15) | 53.178 | 53.21084 | 0.06% (0.05) | 5.265 | 5.267054 | 0.04% (0.07) | 37.935 | 37.97938 | 0.12% (0.13) |
-| A simple model rocket / sim[2] "Simulation 3 - too short delay" | 278.656 | 278.6876 | 0.01% (0.05) | 95.284 | 95.29447 | 0.01% (0.02) | 5.419 | 5.420231 | 0.02% (0.02) | 72.605 | 72.61594 | 0.02% (0.05) |
-| A simple model rocket / sim[3] "Simulation 4" | 316.583 | 316.8352 | 0.08% (0.05) | 95.282 | 95.29357 | 0.01% (0.01) | 7.261 | 7.277097 | 0.22% (0.04) | 83.514 | 83.57711 | 0.08% (0.05) |
-| A simple model rocket / sim[4] "Simulation 5" | 319.75 | 319.9282 | 0.06% (0.10) | 95.278 | 95.29806 | 0.02% (0.02) | 7.806 | 7.827001 | 0.27% (0.13) | 84.386 | 84.42432 | 0.05% (0.14) |
-| ARC payload rocket / sim[0] "Simulation 1" | 451.359 | 451.3478 | 0.00% (0.02) | 150.261 | 150.2527 | 0.01% (0.02) | 8.172 | 8.203244 | 0.38% (0.16) | 109.981 | 110.0088 | 0.03% (0.03) |
-| Airstart timing / sim[0] "Simulation 1" | 1316.026 | 1315.921 | 0.01% (0.01) | 186.296 | 186.2922 | 0.00% (0.00) | 15.606 | 15.606 | 0.00% (0.00) | 94.532 | 92.35676 | 2.30% (0.03) |
-| Airstart timing / sim[1] "Simulation 2" | 1289.023 | 1289.437 | 0.03% (0.03) | 190.063 | 190.0692 | 0.00% (0.00) | 16.004 | 16.004 | 0.00% (0.00) | 92.573 | 92.57393 | 0.00% (0.06) |
-| Airstart timing / sim[2] "Simulation 3" | 1290.97 | 1291.948 | 0.08% (0.02) | 177.545 | 177.5572 | 0.01% (0.00) | 16.542 | 16.5415 | 0.00% (0.00) | 93.909 | 93.83436 | 0.08% (0.06) |
-| Airstart timing / sim[3] "Simulation 4" | 1297.763 | 1297.753 | 0.00% (0.05) | 155.681 | 155.6845 | 0.00% (0.01) | 17.71 | 17.71 | 0.00% (0.00) | 94.091 | 93.99584 | 0.10% (0.08) |
-| Airstart timing / sim[4] "Simulation 5" | 1265.477 | 1265.458 | 0.00% (0.09) | 136.5 | 136.5028 | 0.00% (0.01) | 18.86 | 18.86 | 0.00% (0.00) | 93.936 | 94.30859 | 0.40% (0.50) |
-| Base drag hack (short-wide) / sim[0] "Simulation 1" | 98.068 | 98.13996 | 0.07% (0.10) | 47.097 | 47.11261 | 0.03% (0.05) | 4.595 | 4.593116 | 0.04% (0.14) | 27.159 | 27.18918 | 0.11% (0.12) |
-| Base drag hack (short-wide) / sim[1] "Simulation 2" | 198.115 | 198.3958 | 0.14% (0.07) | 73.674 | 73.7133 | 0.05% (0.03) | 5.174 | 5.176124 | 0.04% (0.02) | 52.475 | 52.54412 | 0.13% (0.06) |
-| Base drag hack (short-wide) / sim[2] "Simulation 3" | 314.512 | 314.8956 | 0.12% (0.06) | 91.39 | 91.41902 | 0.03% (0.02) | 6.915 | 6.918955 | 0.06% (0.02) | 81.015 | 81.11212 | 0.12% (0.05) |
-| Chute release / sim[0] "Simulation 2" | 307.726 | 307.4402 | 0.09% (0.13) | 72.071 | 72.06014 | 0.02% (0.03) | 8.424 | 8.442558 | 0.22% (0.14) | 51.822 | 51.76816 | 0.10% (0.20) |
-| Chute release / sim[1] "Simulation 3" | 487.936 | 487.994 | 0.01% (0.07) | 106.285 | 106.2921 | 0.01% (0.02) | 9.962 | 9.946425 | 0.16% (0.15) | 64.897 | 64.97883 | 0.13% (0.14) |
-| Clustered motors / sim[0] "Simulation 1" | 57.857 | 57.85972 | 0.00% (0.10) | 32.36 | 32.37327 | 0.04% (0.07) | 3.622 | 3.633274 | 0.31% (0.20) | 13.745 | 13.74219 | 0.02% (0.07) |
-| Clustered motors / sim[1] "Simulation 2" | 142.209 | 142.276 | 0.05% (0.05) | 57.628 | 57.64458 | 0.03% (0.03) | 5.316 | 5.31521 | 0.01% (0.04) | 29.569 | 29.57831 | 0.03% (0.04) |
-| Clustered motors / sim[2] "Simulation 3 - too short delay" | 279.136 | 279.0325 | 0.04% (0.03) | 98.494 | 98.47735 | 0.02% (0.01) | 5.637 | 5.635594 | 0.02% (0.01) | 52.959 | 52.93546 | 0.04% (0.02) |
-| Clustered motors / sim[3] "Simulation 4" | 306.964 | 306.767 | 0.06% (0.04) | 98.493 | 98.47126 | 0.02% (0.01) | 7.277 | 7.27254 | 0.06% (0.04) | 59.255 | 59.22009 | 0.06% (0.04) |
-| Clustered motors / sim[4] "Simulation 5" | 307.265 | 307.4166 | 0.05% (0.03) | 98.465 | 98.47948 | 0.01% (0.01) | 7.41 | 7.441818 | 0.43% (0.23) | 58.813 | 58.83557 | 0.04% (0.03) |
-| Deployable payload / sim[0] "Simulation 1" | 31.783 | 31.86528 | 0.26% (0.06) | 21.802 | 21.82738 | 0.12% (0.03) | 2.867 | 2.845747 | 0.74% (0.56) | 10.759 | 10.78083 | 0.20% (0.05) |
-| Deployable payload / sim[1] "Simulation 2" | 95.512 | 95.55984 | 0.05% (0.16) | 40.945 | 40.95029 | 0.01% (0.04) | 4.729 | 4.725976 | 0.06% (0.34) | 29.163 | 29.1784 | 0.05% (0.13) |
-| Deployable payload / sim[2] "Simulation 3 - too short delay" | 231.182 | 231.2048 | 0.01% (0.10) | 77.292 | 77.27581 | 0.02% (0.02) | 5.382 | 5.379829 | 0.04% (0.03) | 63.874 | 63.87334 | 0.00% (0.10) |
-| Deployable payload / sim[3] "Simulation 4" | 262.499 | 262.2198 | 0.11% (0.13) | 77.285 | 77.27763 | 0.01% (0.02) | 7.182 | 7.178886 | 0.04% (0.06) | 73.53 | 73.4581 | 0.10% (0.12) |
-| Deployable payload / sim[4] "Simulation 5" | 263.275 | 263.3279 | 0.02% (0.16) | 77.271 | 77.26867 | 0.00% (0.03) | 7.516 | 7.51752 | 0.02% (0.15) | 72.812 | 72.81768 | 0.01% (0.20) |
-| Dual parachute deployment / sim[0] "Simulation 1" | 592.721 | 592.783 | 0.01% (0.01) | 135.387 | 135.3934 | 0.00% (0.00) | 10.324 | 10.3116 | 0.12% (0.15) | 65.294 | 64.87304 | 0.64% (0.38) |
-| Dual parachute deployment / sim[1] "Simulation 2" | 697.16 | 697.1707 | 0.00% (0.02) | 140.914 | 140.9221 | 0.01% (0.02) | 11.446 | 11.44003 | 0.05% (0.12) | 70.791 | 70.28202 | 0.72% (0.56) |
-| Dual parachute deployment / sim[2] "Simulation 3" | 2223.846 | 2223.628 | 0.01% (0.01) | 388.569 | 388.5507 | 0.00% (0.01) | 17.352 | 17.38107 | 0.17% (0.11) | 129.906 | 130.7129 | 0.62% (0.79) |
-| Dual parachute deployment / sim[3] "Simulation 4" | 897.473 | 897.3721 | 0.01% (0.01) | 190.816 | 190.8095 | 0.00% (0.00) | 12.194 | 12.20019 | 0.05% (0.05) | 78.265 | 78.88249 | 0.79% (0.63) |
-| Dual parachute deployment / sim[4] "Simulation 5" | 1158.663 | 1158.607 | 0.00% (0.01) | 242.744 | 242.7402 | 0.00% (0.00) | 13.443 | 13.4714 | 0.21% (0.09) | 90.22 | 90.51138 | 0.32% (0.29) |
-| Dual parachute deployment / sim[5] "Simulation 6" | 226.185 | 226.2853 | 0.04% (0.07) | 58.427 | 58.43981 | 0.02% (0.03) | 7.34 | 7.33301 | 0.10% (0.11) | 47.127 | 47.50498 | 0.80% (1.30) |
-| Parallel booster staging / sim[0] "Simulation 1" | 1120.361 | 1120.611 | 0.02% (0.03) | 210.802 | 210.8009 | 0.00% (0.00) | 13.049 | 13.0485 | 0.00% (0.00) | 224.366 | 224.4121 | 0.02% (0.02) |
-| Parallel booster staging / sim[1] "Simulation 2" | 848.398 | 848.7643 | 0.04% (0.04) | 188.761 | 188.7755 | 0.01% (0.01) | 11.149 | 11.15519 | 0.06% (0.08) | 163.367 | 163.3972 | 0.02% (0.03) |
-| Pods--airframes and winglets / sim[0] "Simulation 1" | 31.928 | 31.88425 | 0.14% (0.24) | 24.753 | 24.74635 | 0.03% (0.12) | 2.807 | 2.805459 | 0.05% (0.42) | 10.323 | 10.29308 | 0.29% (0.16) |
-| Pods--airframes and winglets / sim[1] "Simulation 2" | 89.669 | 89.6681 | 0.00% (0.11) | 45.58 | 45.58665 | 0.01% (0.05) | 4.346 | 4.328751 | 0.40% (0.21) | 24.876 | 24.86455 | 0.05% (0.14) |
-| Pods--airframes and winglets / sim[2] "Simulation 3" | 197.536 | 197.1427 | 0.20% (0.09) | 71.885 | 71.86959 | 0.02% (0.03) | 6.213 | 6.197473 | 0.25% (0.19) | 51.05 | 50.94109 | 0.21% (0.09) |
-| Pods--airframes and winglets / sim[3] "Simulation 4" | 206.121 | 206.0187 | 0.05% (0.07) | 102.6 | 102.5899 | 0.01% (0.02) | 5.756 | 5.732433 | 0.41% (0.21) | 51.776 | 51.71346 | 0.12% (0.09) |
-| Pods--airframes and winglets / sim[4] "Simulation 5" | 244.023 | 244.2517 | 0.09% (0.07) | 126.858 | 126.8762 | 0.01% (0.02) | 5.976 | 5.967269 | 0.15% (0.21) | 60.771 | 60.81883 | 0.08% (0.06) |
-| Pods--powered with recovery deployment / sim[0] "Powered Pods with Recovery Devices" | 342.565 | 341.8908 | 0.20% (0.10) | 92.443 | 92.41186 | 0.03% (0.02) | 8.087 | 8.083179 | 0.05% (0.08) | 82.058 | 81.93413 | 0.15% (0.05) |
-| Pods--powered with recovery deployment / sim[1] "Unpowered Pods" | 289.62 | 288.9062 | 0.25% (0.17) | 84.674 | 84.65649 | 0.02% (0.03) | 7.885 | 7.90813 | 0.29% (0.20) | 69.932 | 69.8752 | 0.08% (0.05) |
-| Pods--powered with recovery deployment / sim[2] "Sustainer Only [Turn Off Booster]" | 129.581 | 129.5595 | 0.02% (0.11) | 50.379 | 50.38366 | 0.01% (0.04) | 5.466 | 5.433869 | 0.59% (0.21) | 29.82 | 29.83362 | 0.05% (0.06) |
-| Pods--powered with recovery deployment / sim[3] "BoosterOnly [Turn off Sustainer]" | 115.275 | 115.224 | 0.04% (0.05) | 52.577 | 52.56686 | 0.02% (0.03) | 4.693 | 4.67563 | 0.37% (0.39) | 30.133 | 30.11591 | 0.06% (0.05) |
-| Simulation extensions / sim[0] "No controlling" | 2462.535 | 2461.794 | 0.03% (0.07) | 240.707 | 240.7019 | 0.00% (0.00) | 22.461 | 22.44451 | 0.07% (0.03) | 169.453 | 169.6414 | 0.11% (0.20) |
-| Simulation extensions / sim[1] "Active roll control" | 2461.954 | 2463.078 | 0.05% (0.07) | 240.707 | 240.7036 | 0.00% (0.00) | 22.436 | 22.43837 | 0.01% (0.03) | 170.07 | 170.0761 | 0.00% (0.18) |
-| Simulation extensions / sim[2] "Roll control + air-start" | 2916.968 | 2917.508 | 0.02% (0.01) | 258.911 | 258.9132 | 0.00% (0.00) | 22.936 | 22.93057 | 0.02% (0.05) | 191.505 | 191.4804 | 0.01% (0.05) |
-| Simulation scripting / sim[0] "No controlling" | 2465.451 | 2463.328 | 0.09% (0.04) | 240.709 | 240.7051 | 0.00% (0.00) | 22.448 | 22.44368 | 0.02% (0.06) | 169.59 | 169.6137 | 0.01% (0.14) |
-| Simulation scripting / sim[1] "Active roll control" | 2460.83 | 2462.819 | 0.08% (0.05) | 240.692 | 240.7045 | 0.01% (0.00) | 22.43 | 22.43046 | 0.00% (0.08) | 169.524 | 170.1053 | 0.34% (0.18) |
-| Simulation scripting / sim[2] "Roll control + air-start" | 2460.598 | 2461.61 | 0.04% (0.03) | 240.708 | 240.7038 | 0.00% (0.00) | 22.443 | 22.44132 | 0.01% (0.06) | 169.432 | 169.5549 | 0.07% (0.16) |
-| Three stage low power rocket / sim[0] "Simulation 1" | 268.347 | 268.6261 | 0.10% (0.23) | 78.37 | 78.35058 | 0.02% (0.08) | 7.64 | 7.640128 | 0.00% (0.07) | 72.071 | 72.13351 | 0.09% (0.21) |
-| Three stage low power rocket / sim[1] "Simulation 2" | 479.475 | 478.6656 | 0.17% (0.72) | 119.935 | 119.8512 | 0.07% (0.13) | 8.989 | 8.988952 | 0.00% (0.15) | 123.969 | 123.7861 | 0.15% (0.67) |
-| Three stage low power rocket / sim[2] "Simulation 3" | 644.89 | 643.662 | 0.19% (0.74) | 129.625 | 129.5924 | 0.03% (0.07) | 11.937 | 11.94011 | 0.03% (0.36) | 165.909 | 165.6046 | 0.18% (0.71) |
-| Tube fin rocket / sim[0] "Simulation 1" | 282.234 | 282.2376 | 0.00% (0.02) | 119.326 | 119.3223 | 0.00% (0.01) | 5.933 | 5.919618 | 0.23% (0.26) | 75.614 | 75.5393 | 0.10% (0.04) |
-| Two stage high power rocket / sim[0] "Simulation 1" | 674.979 | 674.8725 | 0.02% (0.14) | 158.799 | 158.7356 | 0.04% (0.14) | 11.091 | 11.04401 | 0.42% (0.34) | 64.194 | 64.53799 | 0.54% (0.36) |
-| Two stage high power rocket / sim[1] "Simulation 2" | 1374.986 | 1377.085 | 0.15% (0.07) | 175.584 | 175.7601 | 0.10% (0.12) | 16.296 | 16.25328 | 0.26% (0.15) | 103.528 | 103.4506 | 0.07% (0.21) |
+| 3D printable nose cone and fins / sim[0] "Simulation 1" | 38.733 | 38.64748 | 0.22% (0.08) | 24.764 | 24.75847 | 0.02% (0.04) | 3.085 | 3.082575 | 0.08% (0.06) | 12.194 | 12.17014 | 0.20% (0.08) |
+| 3D printable nose cone and fins / sim[1] "Simulation 2" | 112.011 | 112.1334 | 0.11% (0.08) | 48.501 | 48.5343 | 0.07% (0.03) | 4.912 | 4.91293 | 0.02% (0.02) | 31.135 | 31.15939 | 0.08% (0.07) |
+| 3D printable nose cone and fins / sim[2] "Simulation 3 - too short delay" | 243.099 | 242.9857 | 0.05% (0.10) | 83.142 | 83.1431 | 0.00% (0.03) | 5.431 | 5.428428 | 0.05% (0.04) | 61.931 | 61.90636 | 0.04% (0.10) |
+| 3D printable nose cone and fins / sim[3] "Simulation 4" | 271.985 | 271.728 | 0.09% (0.09) | 83.16 | 83.13673 | 0.03% (0.02) | 7.184 | 7.181583 | 0.03% (0.05) | 70.339 | 70.27881 | 0.09% (0.09) |
+| 3D printable nose cone and fins / sim[4] "Simulation 5" | 272.559 | 272.653 | 0.03% (0.06) | 83.143 | 83.14899 | 0.01% (0.02) | 7.443 | 7.422652 | 0.27% (0.11) | 69.76 | 69.77486 | 0.02% (0.06) |
+| A simple model rocket / sim[0] "Simulation 1" | 50.59 | 50.5843 | 0.01% (0.20) | 29.249 | 29.24509 | 0.01% (0.08) | 3.481 | 3.472551 | 0.24% (0.27) | 15.888 | 15.88366 | 0.03% (0.17) |
+| A simple model rocket / sim[1] "Simulation 2" | 135.071 | 135.2372 | 0.12% (0.15) | 53.178 | 53.20353 | 0.05% (0.05) | 5.265 | 5.268017 | 0.06% (0.06) | 37.935 | 37.97664 | 0.11% (0.13) |
+| A simple model rocket / sim[2] "Simulation 3 - too short delay" | 278.656 | 278.6017 | 0.02% (0.07) | 95.284 | 95.29218 | 0.01% (0.02) | 5.419 | 5.419328 | 0.01% (0.01) | 72.605 | 72.5969 | 0.01% (0.07) |
+| A simple model rocket / sim[3] "Simulation 4" | 316.583 | 316.5231 | 0.02% (0.13) | 95.282 | 95.28093 | 0.00% (0.03) | 7.261 | 7.273336 | 0.17% (0.05) | 83.514 | 83.49736 | 0.02% (0.12) |
+| A simple model rocket / sim[4] "Simulation 5" | 319.75 | 319.8491 | 0.03% (0.10) | 95.278 | 95.2842 | 0.01% (0.02) | 7.806 | 7.837064 | 0.40% (0.19) | 84.386 | 84.3749 | 0.01% (0.12) |
+| ARC payload rocket / sim[0] "Simulation 1" | 451.359 | 451.2994 | 0.01% (0.03) | 150.261 | 150.2486 | 0.01% (0.01) | 8.172 | 8.191489 | 0.24% (0.23) | 109.981 | 110.0063 | 0.02% (0.04) |
+| Airstart timing / sim[0] "Simulation 1" | 1316.026 | 1315.892 | 0.01% (0.01) | 186.296 | 186.291 | 0.00% (0.00) | 15.606 | 15.606 | 0.00% (0.00) | 94.532 | 92.70032 | 1.94% (0.93) |
+| Airstart timing / sim[1] "Simulation 2" | 1289.023 | 1288.846 | 0.01% (0.03) | 190.063 | 190.0551 | 0.00% (0.01) | 16.004 | 16.004 | 0.00% (0.00) | 92.573 | 92.58614 | 0.01% (0.06) |
+| Airstart timing / sim[2] "Simulation 3" | 1290.97 | 1292.025 | 0.08% (0.05) | 177.545 | 177.5581 | 0.01% (0.01) | 16.542 | 16.5415 | 0.00% (0.00) | 93.909 | 93.78271 | 0.13% (0.06) |
+| Airstart timing / sim[3] "Simulation 4" | 1297.763 | 1298.346 | 0.04% (0.05) | 155.681 | 155.694 | 0.01% (0.01) | 17.71 | 17.71 | 0.00% (0.00) | 94.091 | 94.01603 | 0.08% (0.10) |
+| Airstart timing / sim[4] "Simulation 5" | 1265.477 | 1265.311 | 0.01% (0.09) | 136.5 | 136.5088 | 0.01% (0.00) | 18.86 | 18.86 | 0.00% (0.00) | 93.936 | 94.28979 | 0.38% (0.45) |
+| Base drag hack (short-wide) / sim[0] "Simulation 1" | 98.068 | 98.26298 | 0.20% (0.11) | 47.097 | 47.14177 | 0.10% (0.05) | 4.595 | 4.596352 | 0.03% (0.13) | 27.159 | 27.22802 | 0.25% (0.13) |
+| Base drag hack (short-wide) / sim[1] "Simulation 2" | 198.115 | 198.3816 | 0.13% (0.08) | 73.674 | 73.70439 | 0.04% (0.03) | 5.174 | 5.175083 | 0.02% (0.05) | 52.475 | 52.53912 | 0.12% (0.07) |
+| Base drag hack (short-wide) / sim[2] "Simulation 3" | 314.512 | 314.8893 | 0.12% (0.06) | 91.39 | 91.41835 | 0.03% (0.02) | 6.915 | 6.917282 | 0.03% (0.03) | 81.015 | 81.11159 | 0.12% (0.05) |
+| Chute release / sim[0] "Simulation 2" | 307.726 | 307.5557 | 0.06% (0.10) | 72.071 | 72.06473 | 0.01% (0.02) | 8.424 | 8.444135 | 0.24% (0.19) | 51.822 | 51.75793 | 0.12% (0.17) |
+| Chute release / sim[1] "Simulation 3" | 487.936 | 487.8452 | 0.02% (0.09) | 106.285 | 106.2894 | 0.00% (0.02) | 9.962 | 9.937235 | 0.25% (0.18) | 64.897 | 65.14054 | 0.38% (0.53) |
+| Clustered motors / sim[0] "Simulation 1" | 57.857 | 57.90353 | 0.08% (0.08) | 32.36 | 32.37657 | 0.05% (0.04) | 3.622 | 3.633164 | 0.31% (0.48) | 13.745 | 13.75033 | 0.04% (0.07) |
+| Clustered motors / sim[1] "Simulation 2" | 142.209 | 142.3158 | 0.08% (0.03) | 57.628 | 57.64954 | 0.04% (0.02) | 5.316 | 5.315729 | 0.01% (0.02) | 29.569 | 29.58289 | 0.05% (0.02) |
+| Clustered motors / sim[2] "Simulation 3 - too short delay" | 279.136 | 279.0548 | 0.03% (0.03) | 98.494 | 98.47964 | 0.01% (0.01) | 5.637 | 5.635311 | 0.03% (0.01) | 52.959 | 52.94016 | 0.04% (0.02) |
+| Clustered motors / sim[3] "Simulation 4" | 306.964 | 306.7311 | 0.08% (0.05) | 98.493 | 98.46963 | 0.02% (0.02) | 7.277 | 7.27034 | 0.09% (0.03) | 59.255 | 59.2106 | 0.07% (0.05) |
+| Clustered motors / sim[4] "Simulation 5" | 307.265 | 307.2922 | 0.01% (0.04) | 98.465 | 98.46911 | 0.00% (0.01) | 7.41 | 7.435551 | 0.34% (0.23) | 58.813 | 58.81033 | 0.00% (0.06) |
+| Deployable payload / sim[0] "Simulation 1" | 31.783 | 31.82655 | 0.14% (0.23) | 21.802 | 21.81778 | 0.07% (0.10) | 2.867 | 2.851088 | 0.56% (0.55) | 10.759 | 10.76688 | 0.07% (0.24) |
+| Deployable payload / sim[1] "Simulation 2" | 95.512 | 95.54048 | 0.03% (0.32) | 40.945 | 40.94919 | 0.01% (0.10) | 4.729 | 4.72511 | 0.08% (0.30) | 29.163 | 29.16532 | 0.01% (0.26) |
+| Deployable payload / sim[2] "Simulation 3 - too short delay" | 231.182 | 230.9793 | 0.09% (0.08) | 77.292 | 77.26326 | 0.04% (0.02) | 5.382 | 5.379445 | 0.05% (0.02) | 63.874 | 63.81886 | 0.09% (0.07) |
+| Deployable payload / sim[3] "Simulation 4" | 262.499 | 262.2355 | 0.10% (0.08) | 77.285 | 77.28314 | 0.00% (0.02) | 7.182 | 7.178721 | 0.05% (0.05) | 73.53 | 73.46427 | 0.09% (0.07) |
+| Deployable payload / sim[4] "Simulation 5" | 263.275 | 263.4317 | 0.06% (0.14) | 77.271 | 77.27413 | 0.00% (0.02) | 7.516 | 7.519112 | 0.04% (0.13) | 72.812 | 72.86334 | 0.07% (0.16) |
+| Dual parachute deployment / sim[0] "Simulation 1" | 592.721 | 592.7739 | 0.01% (0.01) | 135.387 | 135.393 | 0.00% (0.00) | 10.324 | 10.31652 | 0.07% (0.07) | 65.294 | 65.1029 | 0.29% (0.63) |
+| Dual parachute deployment / sim[1] "Simulation 2" | 697.16 | 697.2064 | 0.01% (0.03) | 140.914 | 140.9384 | 0.02% (0.02) | 11.446 | 11.44455 | 0.01% (0.13) | 70.791 | 70.19076 | 0.85% (0.45) |
+| Dual parachute deployment / sim[2] "Simulation 3" | 2223.846 | 2223.674 | 0.01% (0.01) | 388.569 | 388.5545 | 0.00% (0.00) | 17.352 | 17.38507 | 0.19% (0.10) | 129.906 | 130.038 | 0.10% (0.08) |
+| Dual parachute deployment / sim[3] "Simulation 4" | 897.473 | 897.4084 | 0.01% (0.01) | 190.816 | 190.8113 | 0.00% (0.00) | 12.194 | 12.21516 | 0.17% (0.13) | 78.265 | 78.74959 | 0.62% (0.34) |
+| Dual parachute deployment / sim[4] "Simulation 5" | 1158.663 | 1158.599 | 0.01% (0.00) | 242.744 | 242.7391 | 0.00% (0.00) | 13.443 | 13.46095 | 0.13% (0.14) | 90.22 | 90.20151 | 0.02% (0.20) |
+| Dual parachute deployment / sim[5] "Simulation 6" | 226.185 | 226.3146 | 0.06% (0.08) | 58.427 | 58.44079 | 0.02% (0.03) | 7.34 | 7.33389 | 0.08% (0.18) | 47.127 | 47.12854 | 0.00% (0.37) |
+| Parallel booster staging / sim[0] "Simulation 1" | 1120.361 | 1120.374 | 0.00% (0.05) | 210.802 | 210.7978 | 0.00% (0.01) | 13.049 | 13.04733 | 0.01% (0.02) | 224.366 | 224.3718 | 0.00% (0.04) |
+| Parallel booster staging / sim[1] "Simulation 2" | 848.398 | 848.9726 | 0.07% (0.04) | 188.761 | 188.78 | 0.01% (0.00) | 11.149 | 11.15625 | 0.06% (0.06) | 163.367 | 163.4362 | 0.04% (0.03) |
+| Pods--airframes and winglets / sim[0] "Simulation 1" | 31.928 | 31.85784 | 0.22% (0.13) | 24.753 | 24.73483 | 0.07% (0.07) | 2.807 | 2.800189 | 0.24% (0.37) | 10.323 | 10.28968 | 0.32% (0.13) |
+| Pods--airframes and winglets / sim[1] "Simulation 2" | 89.669 | 89.58649 | 0.09% (0.14) | 45.58 | 45.56862 | 0.02% (0.05) | 4.346 | 4.334636 | 0.26% (0.30) | 24.876 | 24.85726 | 0.08% (0.12) |
+| Pods--airframes and winglets / sim[2] "Simulation 3" | 197.536 | 197.1711 | 0.18% (0.15) | 71.885 | 71.86953 | 0.02% (0.03) | 6.213 | 6.2038 | 0.15% (0.20) | 51.05 | 50.95509 | 0.19% (0.16) |
+| Pods--airframes and winglets / sim[3] "Simulation 4" | 206.121 | 206.0324 | 0.04% (0.05) | 102.6 | 102.5921 | 0.01% (0.01) | 5.756 | 5.742181 | 0.24% (0.20) | 51.776 | 51.72098 | 0.11% (0.08) |
+| Pods--airframes and winglets / sim[4] "Simulation 5" | 244.023 | 244.3861 | 0.15% (0.13) | 126.858 | 126.8844 | 0.02% (0.03) | 5.976 | 5.961281 | 0.25% (0.19) | 60.771 | 60.83313 | 0.10% (0.09) |
+| Pods--powered with recovery deployment / sim[0] "Powered Pods with Recovery Devices" | 342.565 | 342.3274 | 0.07% (0.15) | 92.443 | 92.42312 | 0.02% (0.03) | 8.087 | 8.077141 | 0.12% (0.20) | 82.058 | 81.9667 | 0.11% (0.10) |
+| Pods--powered with recovery deployment / sim[1] "Unpowered Pods" | 289.62 | 289.2761 | 0.12% (0.13) | 84.674 | 84.64686 | 0.03% (0.14) | 7.885 | 7.904692 | 0.25% (0.31) | 69.932 | 69.91582 | 0.02% (0.08) |
+| Pods--powered with recovery deployment / sim[2] "Sustainer Only [Turn Off Booster]" | 129.581 | 129.6842 | 0.08% (0.12) | 50.379 | 50.40036 | 0.04% (0.04) | 5.466 | 5.449442 | 0.30% (0.37) | 29.82 | 29.82726 | 0.02% (0.10) |
+| Pods--powered with recovery deployment / sim[3] "BoosterOnly [Turn off Sustainer]" | 115.275 | 115.222 | 0.05% (0.03) | 52.577 | 52.56184 | 0.03% (0.03) | 4.693 | 4.675856 | 0.37% (0.43) | 30.133 | 30.11943 | 0.05% (0.03) |
+| Simulation extensions / sim[0] "No controlling" | 2462.535 | 2463.25 | 0.03% (0.04) | 240.707 | 240.7022 | 0.00% (0.00) | 22.461 | 22.44356 | 0.08% (0.06) | 169.453 | 170.0744 | 0.37% (0.17) |
+| Simulation extensions / sim[1] "Active roll control" | 2461.954 | 2462.134 | 0.01% (0.04) | 240.707 | 240.6963 | 0.00% (0.00) | 22.436 | 22.4351 | 0.00% (0.01) | 170.07 | 170.097 | 0.02% (0.01) |
+| Simulation extensions / sim[2] "Roll control + air-start" | 2916.968 | 2917.749 | 0.03% (0.02) | 258.911 | 258.9168 | 0.00% (0.00) | 22.936 | 22.92876 | 0.03% (0.05) | 191.505 | 191.4185 | 0.05% (0.06) |
+| Simulation scripting / sim[0] "No controlling" | 2465.451 | 2463.022 | 0.10% (0.05) | 240.709 | 240.7037 | 0.00% (0.00) | 22.448 | 22.43375 | 0.06% (0.06) | 169.59 | 169.7616 | 0.10% (0.22) |
+| Simulation scripting / sim[1] "Active roll control" | 2460.83 | 2463.308 | 0.10% (0.04) | 240.692 | 240.7055 | 0.01% (0.00) | 22.43 | 22.42481 | 0.02% (0.03) | 169.524 | 170.1769 | 0.39% (0.06) |
+| Simulation scripting / sim[2] "Roll control + air-start" | 2460.598 | 2461.727 | 0.05% (0.03) | 240.708 | 240.7056 | 0.00% (0.00) | 22.443 | 22.42338 | 0.09% (0.07) | 169.432 | 169.9164 | 0.29% (0.22) |
+| Three stage low power rocket / sim[0] "Simulation 1" | 268.347 | 268.546 | 0.07% (0.39) | 78.37 | 78.36303 | 0.01% (0.07) | 7.64 | 7.640211 | 0.00% (0.11) | 72.071 | 72.11539 | 0.06% (0.35) |
+| Three stage low power rocket / sim[1] "Simulation 2" | 479.475 | 478.0776 | 0.29% (0.50) | 119.935 | 119.8221 | 0.09% (0.07) | 8.989 | 8.986777 | 0.02% (0.11) | 123.969 | 123.6427 | 0.26% (0.47) |
+| Three stage low power rocket / sim[2] "Simulation 3" | 644.89 | 644.9622 | 0.01% (0.86) | 129.625 | 129.7017 | 0.06% (0.02) | 11.937 | 11.95939 | 0.19% (0.44) | 165.909 | 165.9317 | 0.01% (0.83) |
+| Tube fin rocket / sim[0] "Simulation 1" | 282.234 | 282.2924 | 0.02% (0.02) | 119.326 | 119.3348 | 0.01% (0.01) | 5.933 | 5.922185 | 0.18% (0.11) | 75.614 | 75.53907 | 0.10% (0.05) |
+| Two stage high power rocket / sim[0] "Simulation 1" | 674.979 | 674.7436 | 0.03% (0.13) | 158.799 | 158.736 | 0.04% (0.18) | 11.091 | 11.03085 | 0.54% (0.33) | 64.194 | 64.26341 | 0.11% (0.48) |
+| Two stage high power rocket / sim[1] "Simulation 2" | 1374.986 | 1376.371 | 0.10% (0.07) | 175.584 | 175.8156 | 0.13% (0.11) | 16.296 | 16.27721 | 0.12% (0.15) | 103.528 | 103.4793 | 0.05% (0.40) |
 
 B1 (XML attributes vs what the bridge reports as stored summary) and B4 (version-drift probes), aggregated:
 
@@ -571,8 +571,8 @@ Tolerances: CNα 1e-9 (identical closed form); CP 2e-3 (hand formula uses the ex
 | C4b | F52 real drag | coast: max energy RISE between samples / KE (must be ~0) | 0 | 0 | 0 | abs 0.0005 | PASS |
 | C4b | F52 real drag | altitude == trapz(vertical velocity) up to apogee: max abs err [m] relative to apogee | 0 | 5.14109e-5 | 1 | abs 0.005 | PASS |
 | C4b | F52 real drag | vertical velocity == trapz(vertical acceleration) up to apogee: max abs err relative to max velocity | 0 | 2.01288e-4 | 1 | abs 0.02 | PASS |
-| C4b | F52 real drag | altitude == trapz(vertical velocity) over the WHOLE flight: max abs err relative to apogee | 0 | 8.11453e-4 | 1 | abs 0.01 | PASS |
-| C4b | F52 real drag | apogee event time matches argmax(altitude) |  | argmax t=7.560470753359848 event=7.610470753359848 |  | exact | PASS |
+| C4b | F52 real drag | altitude == trapz(vertical velocity) over the WHOLE flight: max abs err relative to apogee | 0 | 8.11361e-4 | 1 | abs 0.01 | PASS |
+| C4b | F52 real drag | apogee event time matches argmax(altitude) |  | argmax t=7.56046725931289 event=7.61046725931289 |  | exact | PASS |
 | C4b | F52 real drag | vertical velocity changes sign exactly at apogee |  |  |  | exact | PASS |
 | C4b | A8 real drag | apogee < h_bo + v_bo^2/(2 g)  (vacuum free-fall upper bound) |  | apogee=3.798 bound=3.812 |  | exact | PASS |
 | C4b | A8 real drag | drag actually matters (apogee < 99.9% of bound) |  |  |  | exact | PASS |
@@ -749,7 +749,7 @@ Tolerances: CNα 1e-9 (identical closed form); CP 2e-3 (hand formula uses the ex
 | C8b | remove MassComponent | only the removed component disappears; other components keep all property values | PASS | Rocket.sectionMass, Sustainer.sectionMass, Body Tube.sectionMass |
 | C8b | remove MassComponent | removed component no longer in tree | PASS |  |
 | C8b | add MassComponent | adding a component leaves all others unchanged | PASS |  |
-| C8b | move Parachute | new parent | PASS | 3c0a0909-b412-4dc4-9331-15bf0def10ed |
+| C8b | move Parachute | new parent | PASS | f9568a50-58dc-42a2-9b95-341806defd53 |
 | C8b | move Parachute | other components unchanged by the move | PASS |  |
 | C8b | invalid add | NoseCone inside BodyTube is rejected with -32004 | PASS |  |
 | C8c atomicity | component.add with an unknown property | is rejected | PASS | -32602 Unknown property 'noSuchProperty' on MassComponent. Valid: [aerodynamic, after, angleOffset, autoRadius, axialFront, axialMethod, axialOffset, axisymmetric, bypassComponentChangeEvent, cDOverridden, cGOverridden, comment, componentMass, debugName, densi |
@@ -1109,13 +1109,13 @@ Each test below failed (or could not exist) against the previous engine jar; the
 | E5 repeatability | Clustered motors | engine: same seed twice -> identical altitude series | [0,0,0,0,0,0.0000689436675330257,0.0006619106660270368,0.0024135195650741336,0.005958781671287514,0.007467102366556408,0.010180892683442732,0.015423855808005905,0.02630599144914482,0.04170315575393538,0.06677246328037845,0.09510580442385042,0.13097435674414393,0.17545594476056964,0.2237458546535548,… | [0,0,0,0,0,0.0000689436675330257,0.0006619106660270368,0.0024135195650741336,0.005958781671287514,0.007467102366556408,0.010180892683442732, |  | PASS |
 | E5 repeatability | Clustered motors | oracle: same seed twice -> identical maxAltitude (oracle is deterministic) | 57.9657 | 57.96565885187284 |  | PASS |
 | E5 seeds differ | Clustered motors | seed 4243 gives a different flight than 4242 (turbulence really depends on the seed) |  | 57.96565885187284 vs 57.83516928479198 |  | PASS |
-| E6 plugged | config.list | motor entry has delay null and plugged true |  | {"mountId":"Inner Tube","mountComponentId":"4fe937a4-7f7d-415c-bb4e-6ab91be0cfff","mountName":"Inner Tube","motor":"C6","digest":"c8743ef3fa |  | PASS |
+| E6 plugged | config.list | motor entry has delay null and plugged true |  | {"mountId":"Inner Tube","mountComponentId":"037cf8da-da01-4db8-b4c3-1e7e35467edb","mountName":"Inner Tube","motor":"C6","digest":"c8743ef3fa |  | PASS |
 | E6 plugged | sim.run | simulation runs to completion with a finite apogee |  | 63.33830649291423 |  | PASS |
 | E6 plugged | events | no EJECTION_CHARGE event (plugged) |  | LAUNCH,IGNITION,LIFTOFF,LAUNCHROD,BURNOUT,APOGEE,GROUND_HIT,SIMULATION_END |  | PASS |
 | E6 plugged | events | burnout happens and the rocket reaches the ground (GROUND_HIT or END) |  | LAUNCH,IGNITION,LIFTOFF,LAUNCHROD,BURNOUT,APOGEE,GROUND_HIT,SIMULATION_END |  | PASS |
 | E6 plugged | control rocket (delay 7 s) | has an ejection charge event |  | 8.86 |  | PASS |
 | E6 plugged | plugged vs delay 7 s (ejection after apogee) | maxAltitude identical (flights coincide until ejection) | 63.3383 | 63.33830649291423 | 0 | PASS |
-| E6 plugged | descent | ballistic descent lands faster than the control with parachute |  | 26.83243179379026 vs 7.1523496852785415 m/s |  | PASS |
+| E6 plugged | descent | ballistic descent lands faster than the control with parachute |  | 26.832431793772486 vs 7.1523496852785415 m/s |  | PASS |
 | E6b new rocket | config.list | exactly one configuration and it is selected |  | [["[No motors]",true]] |  | PASS |
 | E6b assign | config.list after assign (no configId) | a configuration now lists the motor |  | [["[C6-5]",true]] |  | PASS |
 | E6b assign | returned summary | hasMotors true and launchMass increased by the motor launch mass |  | 0.16095625919595283 -> 0.18405625919595284 (+0.0231) |  | PASS |
@@ -1124,26 +1124,26 @@ Each test below failed (or could not exist) against the previous engine jar; the
 | E6b clear | config.list after clear | no configuration lists a motor |  | [["[No motors]",false]] |  | PASS |
 | E7 deploy | read back | deployEvent=ALTITUDE, deployAltitude=300, deployDelay=0 |  | ["ALTITUDE",300,0] |  | PASS |
 | E7 deploy | ALTITUDE 300 m | a recovery deployment event exists |  | LAUNCH,IGNITION,LIFTOFF,LAUNCHROD,BURNOUT,APOGEE,RECOVERY_DEVICE_DEPLOYMENT,GROUND_HIT,SIMULATION_END |  | PASS |
-| E7 deploy | ALTITUDE 300 m | altitude at the deployment event (m, interpolated from series) | 300 | 299.87673863527345 | 4.10871e-4 | PASS |
-| E7 deploy | ALTITUDE 300 m | apogee exceeds 300 m so the rocket descends through the trigger altitude |  | 436.0421387590192 |  | PASS |
-| E7 deploy | ALTITUDE 100 m | altitude at the deployment event (m) | 100 | 99.90679976121997 | 9.32002e-4 | PASS |
-| E7 deploy | ALTITUDE 300 vs 100 m | maxAltitude unchanged (the chute is only opened on the way down) |  | 436.0421387590192 vs 436.0421387590192 |  | PASS |
-| E7 deploy | ALTITUDE 300 vs 100 m | deployment event time later for the lower trigger altitude |  | 22.633152723972643 vs 45.13315272397449 |  | PASS |
-| E7 deploy | ALTITUDE 300 vs 100 m | lower trigger altitude => less time under canopy => flightTime shorter |  | flightTime 59.20841759167925 -> 57.41108370643519 |  | PASS |
-| E7 deploy | ALTITUDE 300 vs 100 m | impact velocity equal (canopy reaches terminal velocity before 100 m, so the trigger altitude no longer matters) | 8.15415 | 8.154149549091562 | 3.72025e-9 | PASS |
+| E7 deploy | ALTITUDE 300 m | altitude at the deployment event (m, interpolated from series) | 300 | 299.876738647155 | 4.10871e-4 | PASS |
+| E7 deploy | ALTITUDE 300 m | apogee exceeds 300 m so the rocket descends through the trigger altitude |  | 436.0421387590072 |  | PASS |
+| E7 deploy | ALTITUDE 100 m | altitude at the deployment event (m) | 100 | 99.90679976998713 | 9.32002e-4 | PASS |
+| E7 deploy | ALTITUDE 300 vs 100 m | maxAltitude unchanged (the chute is only opened on the way down) |  | 436.0421387590072 vs 436.0421387590072 |  | PASS |
+| E7 deploy | ALTITUDE 300 vs 100 m | deployment event time later for the lower trigger altitude |  | 22.63315272229182 vs 45.133152722293666 |  | PASS |
+| E7 deploy | ALTITUDE 300 vs 100 m | lower trigger altitude => less time under canopy => flightTime shorter |  | flightTime 59.20841759142687 -> 57.41108370581527 |  | PASS |
+| E7 deploy | ALTITUDE 300 vs 100 m | impact velocity equal (canopy reaches terminal velocity before 100 m, so the trigger altitude no longer matters) | 8.15415 | 8.154149549091445 | 3.72026e-9 | PASS |
 | E7 deploy | APOGEE | deployment at apogee (within 0.1 s) |  | 7.603499999999926 vs apogee 7.602499999999925 |  | PASS |
 | E7 deploy | APOGEE + 3 s delay | deployment time - apogee time (s) | 3 | 2.999999999999999 | 2.96059e-16 | PASS |
-| E7 deploy | NEVER | no deployment event and a faster impact than with APOGEE deployment |  | NEVER 12.322361721138373 vs APOGEE 8.154149638067372 m/s |  | PASS |
-| E7 deploy | diameter 0.3 -> 0.6 m | impact velocity drops by about half (v ~ 1/sqrt(A)... ratio between 0.4 and 0.65 of the 0.3 m canopy) |  | 8.154149638067372 -> 4.1979717983551055 |  | PASS |
+| E7 deploy | NEVER | no deployment event and a faster impact than with APOGEE deployment |  | NEVER 12.322361721143292 vs APOGEE 8.154149638067375 m/s |  | PASS |
+| E7 deploy | diameter 0.3 -> 0.6 m | impact velocity drops by about half (v ~ 1/sqrt(A)... ratio between 0.4 and 0.65 of the 0.3 m canopy) |  | 8.154149638067375 -> 4.197971798355106 |  | PASS |
 | E8 material | BodyTube | material is an enum with the database list and a current value |  | Cardboard in 31 options |  | PASS |
 | E8 material | density source | densities of the option materials found in the OpenRocket source table (Databases.java) |  | known: Styrofoam (generic EPS)=20, Depron (XPS)=40, Balsa=170, Cork=240, Spruce=450, Basswood=500, Pine=530, Plywood (birch)=630, Birch=670, |  | PASS |
 | E8 material | BodyTube | material reads back (Balsa) | Balsa | Balsa |  | PASS |
 | E8 material | BodyTube | material reads back (Aluminum) | Aluminum | Aluminum |  | PASS |
 | E8 material | BodyTube Balsa -> Aluminum | component mass ratio == density ratio (densities from the OpenRocket source table, not from the engine) | 15.8824 | 15.88235294117647 | 1.11845e-16 | PASS |
 | E8 material | BodyTube Balsa -> Aluminum | rocket launchMass change == component mass change (kg) | 0.381515 | 0.38151501185194464 | 1.45502e-16 | PASS |
-| E8 material | BodyTube Balsa -> Aluminum | heavier tube lowers the apogee (same motor, same drag) |  | 413.18351931210987 -> 344.75680554868006 |  | PASS |
+| E8 material | BodyTube Balsa -> Aluminum | heavier tube lowers the apogee (same motor, same drag) |  | 413.18352009349 -> 344.75680554868006 |  | PASS |
 | E8 material | BodyTube Aluminum -> Balsa | switching back restores the mass exactly | 0.0256354 | 0.025635396053292722 | 0 | PASS |
-| E8 material | BodyTube Aluminum -> Balsa | switching back restores the apogee exactly | 413.184 | 413.18351931210987 | 0 | PASS |
+| E8 material | BodyTube Aluminum -> Balsa | switching back restores the apogee exactly | 413.184 | 413.18352009349 | 0 | PASS |
 | E8 material | A simple model rocket.ork | all 10 component materials are contained in their own options list |  | 0 missing |  | PASS |
 | E9 wind | A simple model rocket sim0 | options identical after repeated reads | {"geodeticComputation":"FLAT","iSAAtmosphere":true,"launchAltitude":0,"launchIntoWind":true,"launchLatitude":45,"launchLongitude":0,"launchPressure":101325,"launchRodAngle":0,"launchRodDirection":1.5707963267948966,"launchRodLength":1,"launchTemperature":288.15,"maxSimulationTime":1200,"maximumStepA… | {"geodeticComputation":"FLAT","iSAAtmosphere":true,"launchAltitude":0,"launchIntoWind":true,"launchLatitude":45,"launchLongitude":0,"launchP |  | PASS |
 | E9 wind | A simple model rocket sim0 | windSpeedAverage written and read back (m/s) | 4.5 | 4.5 | 0 | PASS |
@@ -1218,60 +1218,60 @@ Each feature is driven through the real JSON-RPC client. Where a number is invol
 | F1 lug x1 vs core | LaunchLug x1 | stability.burnoutMass == core | 0.171438 | 0.1714375865479513 | 0 | PASS |
 | F1 lug x1 vs core | LaunchLug x1 | stability.marginCalibers == core | 1.5343 | 1.5343040938028463 | 0 | PASS |
 | F1 lug x1 vs core | LaunchLug x1 | stability.cnAlpha == core | 22.6008 | 22.600776138409955 | 0 | PASS |
-| F1 lug x1 vs core | LaunchLug x1 | flight.maxAltitude == core | 44.0447 | 44.04466611650175 | 2.25853e-15 | PASS |
-| F1 lug x1 vs core | LaunchLug x1 | flight.maxVelocity == core | 21.4527 | 21.452738133466934 | 6.29305e-15 | PASS |
-| F1 lug x1 vs core | LaunchLug x1 | flight.timeToApogee == core | 3.90766 | 3.9076626297131907 | 6.12778e-13 | PASS |
-| F1 lug x1 vs core | LaunchLug x1 | flight.flightTime == core | 10.469 | 10.469047789380015 | 2.37548e-15 | PASS |
+| F1 lug x1 vs core | LaunchLug x1 | flight.maxAltitude == core | 44.0447 | 44.04466611650185 | 0 | PASS |
+| F1 lug x1 vs core | LaunchLug x1 | flight.maxVelocity == core | 21.4527 | 21.4527381334668 | 0 | PASS |
+| F1 lug x1 vs core | LaunchLug x1 | flight.timeToApogee == core | 3.90766 | 3.907662629710796 | 0 | PASS |
+| F1 lug x1 vs core | LaunchLug x1 | flight.flightTime == core | 10.469 | 10.46904778938004 | 0 | PASS |
 | F1 lug x4 vs core | LaunchLug x4 | stability.cpX == core | 0.454216 | 0.45421576037725986 | 0 | PASS |
 | F1 lug x4 vs core | LaunchLug x4 | stability.launchCgX == core | 0.380781 | 0.38078128073074236 | 0 | PASS |
 | F1 lug x4 vs core | LaunchLug x4 | stability.launchMass == core | 0.186802 | 0.1868015686039467 | 0 | PASS |
 | F1 lug x4 vs core | LaunchLug x4 | stability.burnoutMass == core | 0.174322 | 0.1743215686039467 | 0 | PASS |
 | F1 lug x4 vs core | LaunchLug x4 | stability.marginCalibers == core | 1.46869 | 1.46868959293035 | 0 | PASS |
 | F1 lug x4 vs core | LaunchLug x4 | stability.cnAlpha == core | 22.6008 | 22.600776138409955 | 0 | PASS |
-| F1 lug x4 vs core | LaunchLug x4 | flight.maxAltitude == core | 42.4725 | 42.472495323540876 | 1.10415e-14 | PASS |
-| F1 lug x4 vs core | LaunchLug x4 | flight.maxVelocity == core | 20.8266 | 20.826641739182374 | 4.43521e-15 | PASS |
-| F1 lug x4 vs core | LaunchLug x4 | flight.timeToApogee == core | 3.87267 | 3.872665362151201 | 1.14673e-15 | PASS |
-| F1 lug x4 vs core | LaunchLug x4 | flight.flightTime == core | 10.1241 | 10.124099514520509 | 1.42121e-14 | PASS |
+| F1 lug x4 vs core | LaunchLug x4 | flight.maxAltitude == core | 42.4725 | 42.47249532354041 | 1.10415e-14 | PASS |
+| F1 lug x4 vs core | LaunchLug x4 | flight.maxVelocity == core | 20.8266 | 20.826641739182282 | 4.43521e-15 | PASS |
+| F1 lug x4 vs core | LaunchLug x4 | flight.timeToApogee == core | 3.87267 | 3.8726653621511966 | 1.14673e-15 | PASS |
+| F1 lug x4 vs core | LaunchLug x4 | flight.flightTime == core | 10.1241 | 10.124099514520365 | 1.42121e-14 | PASS |
 | F2 pod x1 vs core | PodSet x1 | stability.cpX == core | 0.454216 | 0.45421576037725986 | 0 | PASS |
 | F2 pod x1 vs core | PodSet x1 | stability.launchCgX == core | 0.38078 | 0.380780485805743 | 0 | PASS |
 | F2 pod x1 vs core | PodSet x1 | stability.launchMass == core | 0.189045 | 0.18904466575860984 | 0 | PASS |
 | F2 pod x1 vs core | PodSet x1 | stability.burnoutMass == core | 0.176565 | 0.17656466575860985 | 0 | PASS |
 | F2 pod x1 vs core | PodSet x1 | stability.marginCalibers == core | 1.46871 | 1.4687054914303377 | 0 | PASS |
 | F2 pod x1 vs core | PodSet x1 | stability.cnAlpha == core | 22.6008 | 22.600776138409955 | 0 | PASS |
-| F2 pod x1 vs core | PodSet x1 | flight.maxAltitude == core | 40.5678 | 40.56777403210219 | 0 | PASS |
-| F2 pod x1 vs core | PodSet x1 | flight.maxVelocity == core | 20.1403 | 20.140280243357015 | 0 | PASS |
-| F2 pod x1 vs core | PodSet x1 | flight.timeToApogee == core | 3.78468 | 3.7846792776322458 | 0 | PASS |
-| F2 pod x1 vs core | PodSet x1 | flight.flightTime == core | 9.75318 | 9.753176355236933 | 0 | PASS |
+| F2 pod x1 vs core | PodSet x1 | flight.maxAltitude == core | 40.5678 | 40.567774032102285 | 9.87843e-14 | PASS |
+| F2 pod x1 vs core | PodSet x1 | flight.maxVelocity == core | 20.1403 | 20.140280243357058 | 1.72870e-14 | PASS |
+| F2 pod x1 vs core | PodSet x1 | flight.timeToApogee == core | 3.78468 | 3.7846792776322458 | 1.05605e-15 | PASS |
+| F2 pod x1 vs core | PodSet x1 | flight.flightTime == core | 9.75318 | 9.753176355236961 | 1.01447e-13 | PASS |
 | F2 pod x3 vs core | PodSet x3 | stability.cpX == core | 0.454216 | 0.45421576037725986 | 0 | PASS |
 | F2 pod x3 vs core | PodSet x3 | stability.launchCgX == core | 0.386482 | 0.38648213069705784 | 0 | PASS |
 | F2 pod x3 vs core | PodSet x3 | stability.launchMass == core | 0.201221 | 0.20122147888392386 | 0 | PASS |
 | F2 pod x3 vs core | PodSet x3 | stability.burnoutMass == core | 0.188741 | 0.18874147888392387 | 0 | PASS |
 | F2 pod x3 vs core | PodSet x3 | stability.marginCalibers == core | 1.35467 | 1.3546725936040405 | 0 | PASS |
 | F2 pod x3 vs core | PodSet x3 | stability.cnAlpha == core | 22.6008 | 22.600776138409955 | 0 | PASS |
-| F2 pod x3 vs core | PodSet x3 | flight.maxAltitude == core | 33.6712 | 33.67121714215268 | 8.44095e-16 | PASS |
-| F2 pod x3 vs core | PodSet x3 | flight.maxVelocity == core | 17.5972 | 17.597172423545558 | 1.00946e-15 | PASS |
-| F2 pod x3 vs core | PodSet x3 | flight.timeToApogee == core | 3.53659 | 3.5365877569143067 | 6.27850e-16 | PASS |
-| F2 pod x3 vs core | PodSet x3 | flight.flightTime == core | 8.21095 | 8.210950324577452 | 2.59608e-15 | PASS |
+| F2 pod x3 vs core | PodSet x3 | flight.maxAltitude == core | 33.6712 | 33.67121714215159 | 3.14425e-14 | PASS |
+| F2 pod x3 vs core | PodSet x3 | flight.maxVelocity == core | 17.5972 | 17.597172423545477 | 5.65295e-15 | PASS |
+| F2 pod x3 vs core | PodSet x3 | flight.timeToApogee == core | 3.53659 | 3.5365877569143023 | 1.88355e-15 | PASS |
+| F2 pod x3 vs core | PodSet x3 | flight.flightTime == core | 8.21095 | 8.210950324577434 | 4.32680e-16 | PASS |
 | F3 single vs core | C6 single | stability.cpX == core | 0.454216 | 0.45421576037725986 | 0 | PASS |
 | F3 single vs core | C6 single | stability.launchCgX == core | 0.377645 | 0.377645054905091 | 0 | PASS |
 | F3 single vs core | C6 single | stability.launchMass == core | 0.182956 | 0.18295625919595282 | 0 | PASS |
 | F3 single vs core | C6 single | stability.burnoutMass == core | 0.170476 | 0.17047625919595283 | 0 | PASS |
 | F3 single vs core | C6 single | stability.marginCalibers == core | 1.53141 | 1.5314141094433775 | 0 | PASS |
 | F3 single vs core | C6 single | stability.cnAlpha == core | 22.6008 | 22.600776138409955 | 0 | PASS |
-| F3 single vs core | C6 single | flight.maxAltitude == core | 44.7036 | 44.70360217622472 | 0 | PASS |
-| F3 single vs core | C6 single | flight.maxVelocity == core | 21.6678 | 21.66775063105697 | 0 | PASS |
-| F3 single vs core | C6 single | flight.timeToApogee == core | 3.91797 | 3.9179667288470283 | 0 | PASS |
-| F3 single vs core | C6 single | flight.flightTime == core | 10.6182 | 10.618229355551234 | 0 | PASS |
+| F3 single vs core | C6 single | flight.maxAltitude == core | 44.7036 | 44.70360217619269 | 7.16525e-13 | PASS |
+| F3 single vs core | C6 single | flight.maxVelocity == core | 21.6678 | 21.66775063106062 | 1.68554e-13 | PASS |
+| F3 single vs core | C6 single | flight.timeToApogee == core | 3.91797 | 3.917966728400708 | 1.13916e-10 | PASS |
+| F3 single vs core | C6 single | flight.flightTime == core | 10.6182 | 10.618229355537009 | 1.33968e-12 | PASS |
 | F3 3-ring vs core | C6 3-ring | stability.cpX == core | 0.454216 | 0.45421576037725986 | 0 | PASS |
 | F3 3-ring vs core | C6 3-ring | stability.launchCgX == core | 0.405727 | 0.4057266705964079 | 0 | PASS |
 | F3 3-ring vs core | C6 3-ring | stability.launchMass == core | 0.230118 | 0.23011795804252558 | 0 | PASS |
 | F3 3-ring vs core | C6 3-ring | stability.burnoutMass == core | 0.192678 | 0.19267795804252555 | 0 | PASS |
 | F3 3-ring vs core | C6 3-ring | stability.marginCalibers == core | 0.969782 | 0.9697817956170396 | 0 | PASS |
 | F3 3-ring vs core | C6 3-ring | stability.cnAlpha == core | 22.6008 | 22.600776138409955 | 0 | PASS |
-| F3 3-ring vs core | C6 3-ring | flight.maxAltitude == core | 192.209 | 192.20860675205572 | 0 | PASS |
-| F3 3-ring vs core | C6 3-ring | flight.maxVelocity == core | 67.5339 | 67.53388363524962 | 0 | PASS |
-| F3 3-ring vs core | C6 3-ring | flight.timeToApogee == core | 5.75827 | 5.7582673187556335 | 0 | PASS |
-| F3 3-ring vs core | C6 3-ring | flight.flightTime == core | 32.1609 | 32.16088720172984 | 0 | PASS |
+| F3 3-ring vs core | C6 3-ring | flight.maxAltitude == core | 192.209 | 192.2086067524417 | 0 | PASS |
+| F3 3-ring vs core | C6 3-ring | flight.maxVelocity == core | 67.5339 | 67.5338836352559 | 0 | PASS |
+| F3 3-ring vs core | C6 3-ring | flight.timeToApogee == core | 5.75827 | 5.758267318764886 | 0 | PASS |
+| F3 3-ring vs core | C6 3-ring | flight.flightTime == core | 32.1609 | 32.160887201787816 | 0 | PASS |
 | F6 convert | conversion does not change physics | stability.cpX == core | 0.454216 | 0.45421576037725986 | 0 | PASS |
 | F6 convert | conversion does not change physics | stability.launchCgX == core | 0.377645 | 0.377645054905091 | 0 | PASS |
 | F6 convert | conversion does not change physics | stability.launchMass == core | 0.182956 | 0.18295625919595282 | 0 | PASS |
@@ -1288,10 +1288,10 @@ Each feature is driven through the real JSON-RPC client. Where a number is invol
 | F8 ignition default vs core | C6 AUTOMATIC/0 | stability.burnoutMass == core | 0.170476 | 0.17047625919595283 | 0 | PASS |
 | F8 ignition default vs core | C6 AUTOMATIC/0 | stability.marginCalibers == core | 1.53141 | 1.5314141094433775 | 0 | PASS |
 | F8 ignition default vs core | C6 AUTOMATIC/0 | stability.cnAlpha == core | 22.6008 | 22.600776138409955 | 0 | PASS |
-| F8 ignition default vs core | C6 AUTOMATIC/0 | flight.maxAltitude == core | 44.7036 | 44.70360217622472 | 7.16525e-13 | PASS |
-| F8 ignition default vs core | C6 AUTOMATIC/0 | flight.maxVelocity == core | 21.6678 | 21.66775063105697 | 1.68554e-13 | PASS |
-| F8 ignition default vs core | C6 AUTOMATIC/0 | flight.timeToApogee == core | 3.91797 | 3.9179667288470283 | 1.13916e-10 | PASS |
-| F8 ignition default vs core | C6 AUTOMATIC/0 | flight.flightTime == core | 10.6182 | 10.618229355551234 | 1.33968e-12 | PASS |
+| F8 ignition default vs core | C6 AUTOMATIC/0 | flight.maxAltitude == core | 44.7036 | 44.70360217622472 | 0 | PASS |
+| F8 ignition default vs core | C6 AUTOMATIC/0 | flight.maxVelocity == core | 21.6678 | 21.66775063105697 | 0 | PASS |
+| F8 ignition default vs core | C6 AUTOMATIC/0 | flight.timeToApogee == core | 3.91797 | 3.9179667288470283 | 0 | PASS |
+| F8 ignition default vs core | C6 AUTOMATIC/0 | flight.flightTime == core | 10.6182 | 10.618229355551234 | 0 | PASS |
 | F8 ignition LAUNCH+1 s vs core | C6 LAUNCH/1 s | stability.cpX == core | 0.454216 | 0.45421576037725986 | 0 | PASS |
 | F8 ignition LAUNCH+1 s vs core | C6 LAUNCH/1 s | stability.launchCgX == core | 0.377645 | 0.377645054905091 | 0 | PASS |
 | F8 ignition LAUNCH+1 s vs core | C6 LAUNCH/1 s | stability.launchMass == core | 0.182956 | 0.18295625919595282 | 0 | PASS |
