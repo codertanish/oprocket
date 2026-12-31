@@ -46,7 +46,15 @@ class EngineClient {
     this.proc.stdout.setEncoding('utf8');
     const rl = readline.createInterface({ input: this.proc.stdout });
     rl.on('line', (line) => {
-      let msg; try { msg = JSON.parse(line); } catch { return; }
+      let msg;
+      try { msg = JSON.parse(line); } catch {
+        // Never hang silently on an unreadable response: fail the request it belongs to.
+        const m = /^\s*\{\s*"id"\s*:\s*(\d+)/.exec(line);
+        const p = m && this.pending.get(Number(m[1]));
+        if (p) { this.pending.delete(Number(m[1])); p.reject(new EngineError('Engine sent an unparsable response: ' + line.slice(0, 200), -32700)); }
+        else if (this.opts.onLog) this.opts.onLog('[engine-client] unparsable line: ' + line.slice(0, 200) + '\n');
+        return;
+      }
       const p = this.pending.get(msg.id); if (!p) return;
       this.pending.delete(msg.id);
       if (msg.error) p.reject(new EngineError(msg.error.message, msg.error.code)); else p.resolve(msg.result);
@@ -56,13 +64,11 @@ class EngineClient {
     const dead = (why) => { for (const p of this.pending.values()) p.reject(new Error(why + '\n' + this.stderrTail)); this.pending.clear(); this.ready = null; this.proc = null; };
     this.proc.on('error', (e) => dead('Engine failed to start: ' + e.message));
     this.proc.on('exit', (c) => dead('Engine exited (code ' + c + ')'));
-    this.ready = this.call('engine.info');
+    this.ready = this._send('engine.info', {});
     return this.ready;
   }
 
-  async call(method, params = {}) {
-    if (!this.proc && method !== 'engine.info') await this.start();
-    if (!this.proc) throw new Error('Engine not running');
+  _send(method, params) {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
@@ -70,11 +76,23 @@ class EngineClient {
     });
   }
 
+  async call(method, params = {}) {
+    if (method === 'engine.info') return this.start();
+    if (!this.proc) await this.start();
+    if (!this.proc) throw new Error('Engine not running');
+    return this._send(method, params);
+  }
+
   async stop() {
     if (!this.proc) return;
     const proc = this.proc;
-    try { await Promise.race([this.call('engine.shutdown'), new Promise((r) => setTimeout(r, 1500))]); } catch { /* ignore */ }
-    try { proc.kill(); } catch { /* ignore */ }
+    try { await Promise.race([this._send('engine.shutdown', {}), new Promise((r) => setTimeout(r, 1500))]); } catch { /* ignore */ }
+    // On Windows the java launcher can leave the real JVM behind: kill the whole process tree.
+    if (process.platform === 'win32' && proc.pid) {
+      try { require('node:child_process').execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }); } catch { /* already gone */ }
+    } else {
+      try { proc.kill(); } catch { /* ignore */ }
+    }
   }
 }
 

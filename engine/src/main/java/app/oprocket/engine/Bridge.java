@@ -20,11 +20,17 @@ import info.openrocket.core.file.GeneralRocketLoader;
 import info.openrocket.core.file.GeneralRocketSaver;
 import info.openrocket.core.masscalc.MassCalculator;
 import info.openrocket.core.masscalc.RigidBody;
+import info.openrocket.core.motor.IgnitionEvent;
 import info.openrocket.core.motor.Motor;
 import info.openrocket.core.motor.MotorConfiguration;
 import info.openrocket.core.motor.ThrustCurveMotor;
 import info.openrocket.core.plugin.PluginModule;
+import info.openrocket.core.preset.ComponentPreset;
+import info.openrocket.core.preset.TypedKey;
 import info.openrocket.core.rocketcomponent.AxialStage;
+import info.openrocket.core.rocketcomponent.FlightConfigurableParameterSet;
+import info.openrocket.core.rocketcomponent.FreeformFinSet;
+import info.openrocket.core.rocketcomponent.StageSeparationConfiguration;
 import info.openrocket.core.rocketcomponent.FlightConfiguration;
 import info.openrocket.core.rocketcomponent.FlightConfigurationId;
 import info.openrocket.core.rocketcomponent.MotorMount;
@@ -46,6 +52,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.TreeSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -119,6 +127,16 @@ final class Bridge {
 			case "config.list": return configList(doc(p));
 			case "config.create": return configCreate(p);
 			case "config.select": return configSelect(p);
+			case "config.delete": return configDelete(p);
+			case "config.rename": return configRename(p);
+			case "config.setSeparation": return configSetSeparation(p);
+			case "component.presets": return componentPresets(p);
+			case "component.applyPreset": return componentApplyPreset(p);
+			case "component.clearPreset": return componentClearPreset(p);
+			case "component.finPoints": return finPointsGet(p);
+			case "component.setFinPoints": return finPointsSet(p);
+			case "component.convertToFreeform": return convertToFreeform(p);
+			case "motors.setIgnition": return motorsSetIgnition(p);
 			case "motors.search": return motorsSearch(p);
 			case "motors.get": return motorsGet(p);
 			case "motors.assign": return motorsAssign(p);
@@ -194,7 +212,7 @@ final class Bridge {
 		return o;
 	}
 
-	private static double num(double d) { return Double.isNaN(d) || Double.isInfinite(d) ? 0 : d; }
+	private static double num(double d) { return d; } // NaN/Infinity -> JSON null (see Main.sanitize)
 
 	// ------------------------------------------------------------------ engine / docs
 
@@ -210,7 +228,9 @@ final class Bridge {
 
 	private JsonElement docNew() {
 		OpenRocketDocument od = OpenRocketDocumentFactory.createNewRocket();
-		return docSummary(register(od));
+		Doc d = register(od);
+		realConfig(d, null); // a new rocket gets a real, listed flight configuration so motors can be assigned
+		return docSummary(d);
 	}
 
 	private JsonElement docOpen(String path) throws Exception {
@@ -278,6 +298,10 @@ final class Bridge {
 		try {
 			Coordinate[] locs = c.getComponentLocations();
 			o.addProperty("absX", locs.length > 0 ? locs[0].x : 0);
+			if (locs.length > 0) {
+				o.addProperty("absY", locs[0].y);
+				o.addProperty("absZ", locs[0].z);
+			}
 			if (locs.length > 1) {
 				JsonArray inst = new JsonArray();
 				for (Coordinate l : locs) {
@@ -285,6 +309,10 @@ final class Bridge {
 					io.addProperty("x", l.x);
 					io.addProperty("y", l.y);
 					io.addProperty("z", l.z);
+					// offsets relative to the first instance (what a renderer needs to stamp copies of instance 0)
+					io.addProperty("dx", l.x - locs[0].x);
+					io.addProperty("dy", l.y - locs[0].y);
+					io.addProperty("dz", l.z - locs[0].z);
 					inst.add(io);
 				}
 				o.add("instances", inst);
@@ -299,6 +327,8 @@ final class Bridge {
 		} catch (Throwable ignored) {
 		}
 		o.addProperty("massOverridden", c.isMassOverridden());
+		ComponentPreset pr = c.getPresetComponent();
+		o.add("preset", pr == null ? com.google.gson.JsonNull.INSTANCE : presetBrief(pr));
 		if (c instanceof MotorMount) o.addProperty("motorMount", ((MotorMount) c).isMotorMount());
 		o.add("geometry", geometry(c));
 		JsonArray ch = new JsonArray();
@@ -416,7 +446,7 @@ final class Bridge {
 		{"EngineBlock", "Internal", "Engine block"},
 		{"Parachute", "Recovery", "Parachute"}, {"Streamer", "Recovery", "Streamer"},
 		{"ShockCord", "Mass", "Shock cord"}, {"MassComponent", "Mass", "Mass component"},
-		{"Sleeve", "External", "Sleeve"}, {"ThicknessRingComponent", "Internal", "Ring"},
+		{"Sleeve", "External", "Sleeve"},
 	};
 
 	private JsonElement catalog() {
@@ -446,9 +476,15 @@ final class Bridge {
 		if (!parent.isCompatible(child)) {
 			throw new RpcException(-32004, type + " cannot be added to " + parent.getClass().getSimpleName());
 		}
+		if (p.has("properties")) Props.validate(child, p.getAsJsonObject("properties")); // fail before touching the design
 		if (p.has("index") && !p.get("index").isJsonNull()) parent.addChild(child, p.get("index").getAsInt());
 		else parent.addChild(child);
-		if (p.has("properties")) applyProps(child, p.getAsJsonObject("properties"));
+		try {
+			if (p.has("properties")) applyProps(child, p.getAsJsonObject("properties"));
+		} catch (RuntimeException | Error e) {
+			parent.removeChild(child);
+			throw e;
+		}
 		JsonObject o = obj();
 		o.addProperty("id", child.getID().toString());
 		for (Map.Entry<String, JsonElement> e : rocketGet(d).getAsJsonObject().entrySet()) o.add(e.getKey(), e.getValue());
@@ -476,10 +512,7 @@ final class Bridge {
 	}
 
 	private void applyProps(RocketComponent c, JsonObject props) throws Exception {
-		// Apply in a stable order but let 'auto' toggles come first so explicit values stick.
-		List<String> keys = new ArrayList<>(props.keySet());
-		keys.sort((a, b) -> Boolean.compare(!a.toLowerCase().contains("automatic"), !b.toLowerCase().contains("automatic")));
-		for (String k : keys) Props.set(c, k, props.get(k));
+		Props.setAll(c, props); // validated first, unchanged values skipped, rolled back on failure
 	}
 
 	private JsonElement componentSetProps(JsonObject p) throws Exception {
@@ -562,34 +595,71 @@ final class Bridge {
 		return configFor(d, configId).getFlightConfigurationID();
 	}
 
+	/** A real, listed flight configuration (creating the first one when a new rocket only has the implicit default). */
+	private FlightConfigurationId realConfig(Doc d, String configId) {
+		Rocket r = d.doc.getRocket();
+		if (configId != null) return fcid(d, configId);
+		List<FlightConfigurationId> ids = r.getIds();
+		if (ids.isEmpty()) {
+			FlightConfigurationId id = new FlightConfigurationId();
+			r.createFlightConfiguration(id);
+			r.setSelectedConfiguration(id);
+			return id;
+		}
+		FlightConfigurationId sel = r.getSelectedConfiguration().getFlightConfigurationID();
+		return ids.contains(sel) ? sel : ids.get(0);
+	}
+
+	/** Make sure cached flight-configuration state (motor list, masses) reflects a motor change. */
+	private void refreshConfig(Doc d, FlightConfigurationId id) {
+		Rocket r = d.doc.getRocket();
+		r.getFlightConfiguration(id).update();
+		r.setSelectedConfiguration(id);
+		r.getSelectedConfiguration().update();
+	}
+
 	// ------------------------------------------------------------------ flight configs & motors
+
+	private JsonObject configEntry(Rocket r, FlightConfigurationId id) {
+		FlightConfiguration c = r.getFlightConfiguration(id);
+		JsonObject o = obj();
+		o.addProperty("id", id.toString());
+		o.addProperty("name", c.getName());
+		o.addProperty("nameOverridden", c.isNameOverridden());
+		o.addProperty("nameRaw", c.getNameRaw());
+		o.addProperty("hasMotors", c.hasMotors());
+		o.addProperty("selected", c == r.getSelectedConfiguration());
+		JsonArray ms = new JsonArray();
+		for (MotorConfiguration mc : c.getAllMotors()) {
+			if (!mc.hasMotor()) continue;
+			JsonObject m = obj();
+			m.addProperty("mountId", mc.getMount().toString());
+			m.addProperty("mountComponentId", ((RocketComponent) mc.getMount()).getID().toString());
+			m.addProperty("mountName", ((RocketComponent) mc.getMount()).getName());
+			m.addProperty("motor", mc.getMotor().getDesignation());
+			if (mc.getMotor() instanceof ThrustCurveMotor) m.addProperty("digest", ((ThrustCurveMotor) mc.getMotor()).getDigest());
+			m.addProperty("delay", mc.getEjectionDelay()); // null (JSON) when plugged
+			m.addProperty("plugged", Double.isInfinite(mc.getEjectionDelay()));
+			m.addProperty("motorCount", mc.getMotorCount());
+			m.addProperty("ignitionEvent", mc.getIgnitionEvent().name());
+			m.addProperty("ignitionDelay", mc.getIgnitionDelay());
+			m.addProperty("ignitionOverridden", mc.hasIgnitionOverride());
+			m.add("ignitionOptions", enumNames(IgnitionEvent.values()));
+			ms.add(m);
+		}
+		o.add("motors", ms);
+		o.add("separations", separations(r, id));
+		return o;
+	}
 
 	private JsonElement configList(Doc d) {
 		Rocket r = d.doc.getRocket();
 		JsonArray a = new JsonArray();
-		for (FlightConfigurationId id : r.getIds()) {
-			FlightConfiguration c = r.getFlightConfiguration(id);
-			JsonObject o = obj();
-			o.addProperty("id", id.toString());
-			o.addProperty("name", c.getName());
-			o.addProperty("hasMotors", c.hasMotors());
-			o.addProperty("selected", c == r.getSelectedConfiguration());
-			JsonArray ms = new JsonArray();
-			for (MotorConfiguration mc : c.getAllMotors()) {
-				if (!mc.hasMotor()) continue;
-				JsonObject m = obj();
-				m.addProperty("mountId", mc.getMount().toString());
-				m.addProperty("mountComponentId", ((RocketComponent) mc.getMount()).getID().toString());
-				m.addProperty("mountName", ((RocketComponent) mc.getMount()).getName());
-				m.addProperty("motor", mc.getMotor().getDesignation());
-				m.addProperty("delay", mc.getEjectionDelay());
-				ms.add(m);
-			}
-			o.add("motors", ms);
-			a.add(o);
-		}
+		for (FlightConfigurationId id : r.getIds()) a.add(configEntry(r, id));
 		JsonObject o = obj();
 		o.add("configs", a);
+		o.add("ignitionLabels", enumLabels(IgnitionEvent.values()));
+		o.add("separationEventLabels", enumLabels(StageSeparationConfiguration.SeparationEvent.values()));
 		return o;
 	}
 
@@ -606,6 +676,45 @@ final class Bridge {
 		Doc d = doc(p);
 		d.doc.getRocket().setSelectedConfiguration(fcid(d, str(p, "configId")));
 		return rocketGet(d);
+	}
+
+	/**
+	 * Delete a flight configuration (and the motors assigned in it). Simulations that used it are moved to
+	 * another configuration; the ids of those simulations are returned so the caller can offer an undo.
+	 * The last remaining configuration cannot be deleted.
+	 */
+	private JsonElement configDelete(JsonObject p) {
+		Doc d = doc(p);
+		Rocket r = d.doc.getRocket();
+		FlightConfigurationId id = fcid(d, str(p, "configId"));
+		List<FlightConfigurationId> ids = r.getIds();
+		if (ids.size() <= 1) throw new RpcException(-32004, "Cannot delete the last flight configuration - clear its motors instead");
+		FlightConfigurationId fallback = null;
+		for (FlightConfigurationId o : ids) if (!o.equals(id)) { fallback = o; break; }
+		JsonArray moved = new JsonArray();
+		for (Simulation s : d.doc.getSimulations()) {
+			if (s.getFlightConfigurationId().equals(id)) {
+				s.setFlightConfigurationId(fallback);
+				moved.add(d.simId(s));
+			}
+		}
+		r.removeFlightConfiguration(id);
+		r.setSelectedConfiguration(fallback);
+		r.getSelectedConfiguration().update();
+		JsonObject o = (JsonObject) rocketGet(d);
+		o.add("retargetedSims", moved);
+		o.addProperty("fallbackConfigId", fallback.toString());
+		return o;
+	}
+
+	private JsonElement configRename(JsonObject p) {
+		Doc d = doc(p);
+		FlightConfiguration c = configFor(d, str(p, "configId"));
+		c.setName(str(p, "name").trim()); // empty -> back to the automatic name
+		JsonObject o = obj();
+		o.addProperty("id", c.getFlightConfigurationID().toString());
+		o.addProperty("name", c.getName());
+		return o;
 	}
 
 	private JsonObject motorSummary(ThrustCurveMotor m) {
@@ -710,15 +819,35 @@ final class Bridge {
 		RocketComponent comp = find(d, str(p, "mountId"));
 		if (!(comp instanceof MotorMount)) throw new RpcException(-32004, "Component is not a motor mount");
 		MotorMount mount = (MotorMount) comp;
-		mount.setMotorMount(true);
-		FlightConfigurationId id = fcid(d, optStr(p, "configId"));
+		// validate everything before touching the design
 		ThrustCurveMotor m = motorByDigest(str(p, "digest"));
+		IgnitionEvent wantEvent = has(p, "ignitionEvent") ? parseEnum(IgnitionEvent.class, p, "ignitionEvent") : null;
+		Double wantIgDelay = has(p, "ignitionDelay") ? finiteNum(p, "ignitionDelay", true) : null;
+		mount.setMotorMount(true);
+		FlightConfigurationId id = realConfig(d, optStr(p, "configId"));
+		MotorConfiguration prev = mount.getMotorConfig(id);
 		MotorConfiguration mc = new MotorConfiguration(mount, id);
 		mc.setMotor(m);
-		if (p.has("delay")) mc.setEjectionDelay(p.get("delay").getAsDouble());
-		else if (m.getStandardDelays().length > 0) mc.setEjectionDelay(m.getStandardDelays()[0]);
+		// swapping the motor must not silently reset a user-chosen ignition: carry the previous override over
+		if (prev != null && prev.hasMotor() && prev.hasIgnitionOverride()) {
+			mc.setIgnitionEvent(prev.getIgnitionEvent());
+			mc.setIgnitionDelay(prev.getIgnitionDelay());
+		}
+		if (wantEvent != null) mc.setIgnitionEvent(wantEvent);
+		if (wantIgDelay != null) mc.setIgnitionDelay(wantIgDelay);
+		if (p.has("delay")) {
+			JsonElement de = p.get("delay");
+			// null / "plugged" / >= 900 s all mean a plugged motor (no ejection charge) - JSON cannot carry Infinity
+			if (de.isJsonNull() || (de.isJsonPrimitive() && de.getAsJsonPrimitive().isString()
+					&& de.getAsString().equalsIgnoreCase("plugged"))
+					|| (de.isJsonPrimitive() && de.getAsJsonPrimitive().isNumber() && de.getAsDouble() >= 900)) {
+				mc.setEjectionDelay(Motor.PLUGGED_DELAY);
+			} else {
+				mc.setEjectionDelay(de.getAsDouble());
+			}
+		} else if (m.getStandardDelays().length > 0) mc.setEjectionDelay(m.getStandardDelays()[0]);
 		mount.setMotorConfig(mc, id);
-		d.doc.getRocket().setSelectedConfiguration(id);
+		refreshConfig(d, id);
 		return rocketGet(d);
 	}
 
@@ -726,10 +855,373 @@ final class Bridge {
 		Doc d = doc(p);
 		RocketComponent comp = find(d, str(p, "mountId"));
 		MotorMount mount = (MotorMount) comp;
-		FlightConfigurationId id = fcid(d, optStr(p, "configId"));
+		FlightConfigurationId id = realConfig(d, optStr(p, "configId"));
 		MotorConfiguration mc = new MotorConfiguration(mount, id);
 		mount.setMotorConfig(mc, id);
+		refreshConfig(d, id);
 		return rocketGet(d);
+	}
+
+	// ------------------------------------------------------------------ presets
+
+	private static String camel(String s) {
+		return s.isEmpty() ? s : Character.toLowerCase(s.charAt(0)) + s.substring(1);
+	}
+
+	private static String presetDescription(ComponentPreset pr) {
+		return pr.has(ComponentPreset.DESCRIPTION) ? pr.get(ComponentPreset.DESCRIPTION) : "";
+	}
+
+	private static boolean presetLegacy(ComponentPreset pr) {
+		return pr.has(ComponentPreset.LEGACY) && Boolean.TRUE.equals(pr.get(ComponentPreset.LEGACY));
+	}
+
+	/** {presetId, manufacturer, partNo, description, type}. presetId = OpenRocket's own MD5 digest of the preset (stable across runs). */
+	private JsonObject presetBrief(ComponentPreset pr) {
+		JsonObject o = obj();
+		o.addProperty("presetId", pr.getDigest());
+		o.addProperty("manufacturer", pr.getManufacturer().getDisplayName());
+		o.addProperty("partNo", pr.getPartNo());
+		o.addProperty("description", presetDescription(pr));
+		o.addProperty("type", pr.getType().name());
+		return o;
+	}
+
+	@SuppressWarnings({"unchecked", "rawtypes"})
+	private JsonObject presetDetail(ComponentPreset pr) {
+		JsonObject o = presetBrief(pr);
+		o.addProperty("legacy", presetLegacy(pr));
+		for (TypedKey<?> k : ComponentPreset.ORDERED_KEY_LIST) {
+			if (k == ComponentPreset.LEGACY || k == ComponentPreset.MANUFACTURER || k == ComponentPreset.PARTNO
+					|| k == ComponentPreset.DESCRIPTION || k == ComponentPreset.TYPE || k == ComponentPreset.IMAGE) continue;
+			if (!pr.has(k)) continue;
+			Object v = pr.get((TypedKey) k);
+			String name = camel(k.getName());
+			if (v instanceof Number) {
+				double dv = ((Number) v).doubleValue();
+				if (v instanceof Double && (Double.isNaN(dv) || Double.isInfinite(dv))) o.add(name, com.google.gson.JsonNull.INSTANCE);
+				else o.addProperty(name, (Number) v);
+			} else if (v instanceof Boolean) o.addProperty(name, (Boolean) v);
+			else if (v instanceof info.openrocket.core.material.Material) o.addProperty(name, ((info.openrocket.core.material.Material) v).getName());
+			else if (v instanceof Enum) o.addProperty(name, ((Enum<?>) v).name());
+			else if (v != null && !(v instanceof byte[])) o.addProperty(name, String.valueOf(v));
+		}
+		return o;
+	}
+
+	private ComponentPreset.Type presetTypeOf(RocketComponent c) {
+		ComponentPreset.Type t = c.getPresetType();
+		if (t == null) throw new RpcException(-32004, c.getComponentName() + " has no presets");
+		return t;
+	}
+
+	/** Can this preset be loaded into a component of that class? (tried on a throw-away instance, never on the design) */
+	private static boolean presetApplicable(RocketComponent c, ComponentPreset pr) {
+		try {
+			RocketComponent probe = c.getClass().getDeclaredConstructor().newInstance();
+			probe.loadPreset(pr);
+			return true;
+		} catch (Throwable t) {
+			return false;
+		}
+	}
+
+	private JsonElement componentPresets(JsonObject p) {
+		Doc d = doc(p);
+		RocketComponent c = find(d, str(p, "id"));
+		ComponentPreset.Type type = presetTypeOf(c);
+		String q = optStr(p, "query");
+		String mfr = optStr(p, "manufacturer");
+		boolean legacy = p.has("includeLegacy") && !p.get("includeLegacy").isJsonNull() && p.get("includeLegacy").getAsBoolean();
+		int limit = Math.max(1, Math.min(1000, optInt(p, "limit", 50)));
+		String[] tokens = q == null ? new String[0] : q.toLowerCase().trim().split("\\s+");
+		TreeSet<String> manufacturers = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+		JsonArray out = new JsonArray();
+		int total = 0, filteredOut = 0;
+		for (ComponentPreset pr : Application.getComponentPresetDao().listForType(type)) {
+			if (!legacy && presetLegacy(pr)) continue;
+			String m = pr.getManufacturer().getDisplayName();
+			manufacturers.add(m);
+			if (mfr != null && !m.toLowerCase().contains(mfr.toLowerCase())) continue;
+			if (tokens.length > 0) {
+				String hay = (m + " " + pr.getPartNo() + " " + presetDescription(pr)).toLowerCase();
+				boolean all = true;
+				for (String t : tokens) if (!t.isEmpty() && !hay.contains(t)) { all = false; break; }
+				if (!all) continue;
+			}
+			total++;
+			if (out.size() >= limit) continue;
+			if (!presetApplicable(c, pr)) { total--; filteredOut++; continue; }
+			out.add(presetDetail(pr));
+		}
+		JsonObject o = obj();
+		o.add("presets", out);
+		o.addProperty("totalMatches", total);
+		o.addProperty("filteredOut", filteredOut);
+		o.addProperty("presetType", type.name());
+		JsonArray ms = new JsonArray();
+		for (String m : manufacturers) ms.add(m);
+		o.add("manufacturers", ms);
+		ComponentPreset cur = c.getPresetComponent();
+		o.add("current", cur == null ? com.google.gson.JsonNull.INSTANCE : presetBrief(cur));
+		return o;
+	}
+
+	private JsonElement componentApplyPreset(JsonObject p) {
+		Doc d = doc(p);
+		RocketComponent c = find(d, str(p, "id"));
+		ComponentPreset.Type type = presetTypeOf(c);
+		String pid = str(p, "presetId");
+		ComponentPreset found = null;
+		for (ComponentPreset pr : Application.getComponentPresetDao().listForType(type)) {
+			if (pr.getDigest().equals(pid)) { found = pr; break; }
+		}
+		if (found == null) throw new RpcException(-32602, "No preset " + pid + " of type " + type + " (use component.presets)");
+		if (!presetApplicable(c, found)) throw new RpcException(-32004, "Preset " + found.getPartNo() + " cannot be applied to " + c.getComponentName());
+		c.loadPreset(found); // same call as the Swing GUI's preset combo box
+		JsonObject o = rocketGet(d).getAsJsonObject();
+		o.addProperty("id", c.getID().toString());
+		return o;
+	}
+
+	private JsonElement componentClearPreset(JsonObject p) {
+		Doc d = doc(p);
+		RocketComponent c = find(d, str(p, "id"));
+		c.clearPreset(); // keeps the current dimensions, only forgets the link to the catalogue part
+		JsonObject o = rocketGet(d).getAsJsonObject();
+		o.addProperty("id", c.getID().toString());
+		return o;
+	}
+
+	// ------------------------------------------------------------------ freeform fins
+
+	private static JsonArray pointsJson(Coordinate[] pts) {
+		JsonArray a = new JsonArray();
+		for (Coordinate pt : pts) {
+			JsonObject po = obj();
+			po.addProperty("x", pt.x);
+			po.addProperty("y", pt.y);
+			a.add(po);
+		}
+		return a;
+	}
+
+	private FinSet finSet(Doc d, JsonObject p) {
+		RocketComponent c = find(d, str(p, "id"));
+		if (!(c instanceof FinSet)) throw new RpcException(-32602, c.getComponentName() + " is not a fin set (TrapezoidFinSet / EllipticalFinSet / FreeformFinSet)");
+		return (FinSet) c;
+	}
+
+	private JsonElement finPointsGet(JsonObject p) {
+		FinSet f = finSet(doc(p), p);
+		JsonObject o = obj();
+		o.addProperty("id", f.getID().toString());
+		o.addProperty("type", f.getClass().getSimpleName());
+		o.addProperty("freeform", f instanceof FreeformFinSet);
+		o.add("points", pointsJson(f.getFinPoints()));
+		return o;
+	}
+
+	private static Coordinate[] parseFinPoints(JsonElement e) {
+		if (e == null || !e.isJsonArray()) throw new RpcException(-32602, "'points' must be an array of {x,y} (metres, fin-local)");
+		JsonArray arr = e.getAsJsonArray();
+		Coordinate[] pts = new Coordinate[arr.size()];
+		for (int i = 0; i < pts.length; i++) {
+			JsonElement pe = arr.get(i);
+			double x, y;
+			try {
+				if (pe.isJsonArray()) { x = pe.getAsJsonArray().get(0).getAsDouble(); y = pe.getAsJsonArray().get(1).getAsDouble(); }
+				else { x = pe.getAsJsonObject().get("x").getAsDouble(); y = pe.getAsJsonObject().get("y").getAsDouble(); }
+			} catch (RuntimeException ex) {
+				throw new RpcException(-32602, "Fin point " + i + " must be {x,y} or [x,y] with numeric coordinates");
+			}
+			if (Double.isNaN(x) || Double.isInfinite(x) || Double.isNaN(y) || Double.isInfinite(y)) {
+				throw new RpcException(-32602, "Fin point " + i + " is not a finite number");
+			}
+			pts[i] = new Coordinate(x, y, 0);
+		}
+		return pts;
+	}
+
+	/** The same self-intersection rule as FreeformFinSet.intersects() (non-adjacent outline segments may not touch). */
+	private static String outlineProblem(Coordinate[] pts) {
+		int n = pts.length;
+		if (n < 3) return "A fin outline needs at least 3 points (got " + n + ")";
+		double snap = FreeformFinSet.SNAP_LARGER_THAN;
+		for (int i = 0; i < n; i++) {
+			if (Math.abs(pts[i].x) > snap || Math.abs(pts[i].y) > snap) return "Fin point " + i + " is larger than " + snap + " m";
+		}
+		if (!(pts[n - 1].x - pts[0].x > 1e-9)) return "The last fin point must lie aft of (larger x than) the first point - the root chord must be positive";
+		for (int i = 0; i < n - 1; i++) {
+			java.awt.geom.Line2D.Double a = new java.awt.geom.Line2D.Double(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y);
+			for (int j = i + 2; j < n - 1; j++) {
+				if (i == 0 && j == n - 2 && Math.hypot(pts[0].x - pts[n - 1].x, pts[0].y - pts[n - 1].y) < 1e-12) continue;
+				java.awt.geom.Line2D.Double b = new java.awt.geom.Line2D.Double(pts[j].x, pts[j].y, pts[j + 1].x, pts[j + 1].y);
+				if (a.intersectsLine(b)) return "Fin outline intersects itself (segment " + i + "-" + (i + 1) + " crosses segment " + j + "-" + (j + 1) + ")";
+			}
+		}
+		return null;
+	}
+
+	private JsonElement finPointsSet(JsonObject p) throws Exception {
+		Doc d = doc(p);
+		FinSet f = finSet(d, p);
+		if (!(f instanceof FreeformFinSet)) {
+			throw new RpcException(-32602, f.getComponentName() + " has a parametric shape - convert it with component.convertToFreeform first");
+		}
+		FreeformFinSet ff = (FreeformFinSet) f;
+		Coordinate[] want = parseFinPoints(p.get("points"));
+		String problem = outlineProblem(want);
+		if (problem != null) throw new RpcException(-32602, problem);
+		Coordinate[] old = ff.getFinPoints();
+		try {
+			ff.setPoints(want);
+			if (ff.intersects() || ff.getPointCount() != want.length) {
+				throw new info.openrocket.core.rocketcomponent.IllegalFinPointException("OpenRocket rejected the fin outline");
+			}
+		} catch (Throwable t) {
+			try {
+				ff.setPoints(old);
+			} catch (Throwable ignored) {
+			}
+			Throwable root = t;
+			while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+			throw new RpcException(-32602, "Invalid fin points (design unchanged): " + (root.getMessage() != null ? root.getMessage() : root.getClass().getSimpleName()));
+		}
+		JsonObject o = rocketGet(d).getAsJsonObject();
+		o.addProperty("id", ff.getID().toString());
+		o.add("points", pointsJson(ff.getFinPoints()));
+		return o;
+	}
+
+	private JsonElement convertToFreeform(JsonObject p) {
+		Doc d = doc(p);
+		FinSet f = finSet(d, p);
+		if (f instanceof FreeformFinSet) throw new RpcException(-32004, "Already a freeform fin set");
+		String oldId = f.getID().toString();
+		FreeformFinSet nf = FreeformFinSet.convertFinSet(f); // replaces the component in place, same parent/index/position
+		JsonObject o = rocketGet(d).getAsJsonObject();
+		o.addProperty("id", nf.getID().toString());
+		o.addProperty("oldId", oldId);
+		return o;
+	}
+
+	// ------------------------------------------------------------------ stage separation
+
+	private static List<AxialStage> upperStages(Rocket r) {
+		List<AxialStage> l = new ArrayList<>();
+		for (AxialStage s : r.getStageList()) if (s.getStageNumber() > 0) l.add(s);
+		l.sort(Comparator.comparingInt(AxialStage::getStageNumber));
+		return l;
+	}
+
+	private static JsonArray enumNames(Object[] values) {
+		JsonArray a = new JsonArray();
+		for (Object v : values) a.add(((Enum<?>) v).name());
+		return a;
+	}
+
+	private static JsonObject enumLabels(Object[] values) {
+		JsonObject o = obj();
+		for (Object v : values) o.addProperty(((Enum<?>) v).name(), String.valueOf(v));
+		return o;
+	}
+
+	private JsonArray separations(Rocket r, FlightConfigurationId id) {
+		JsonArray a = new JsonArray();
+		for (AxialStage s : upperStages(r)) {
+			StageSeparationConfiguration sc = s.getSeparationConfigurations().get(id);
+			JsonObject o = obj();
+			o.addProperty("stageId", s.getID().toString());
+			o.addProperty("stageName", s.getName());
+			o.addProperty("stageNumber", s.getStageNumber());
+			o.addProperty("parallel", s instanceof info.openrocket.core.rocketcomponent.ParallelStage);
+			o.addProperty("event", sc.getSeparationEvent().name());
+			o.addProperty("delay", sc.getSeparationDelay());
+			o.addProperty("altitude", sc.getSeparationAltitude());
+			o.add("eventOptions", enumNames(StageSeparationConfiguration.SeparationEvent.values()));
+			a.add(o);
+		}
+		return a;
+	}
+
+	private static double finiteNum(JsonObject p, String k, boolean nonNegative) {
+		double v;
+		try {
+			v = p.get(k).getAsDouble();
+		} catch (RuntimeException e) {
+			throw new RpcException(-32602, "'" + k + "' must be a number");
+		}
+		if (Double.isNaN(v) || Double.isInfinite(v) || (nonNegative && v < 0)) {
+			throw new RpcException(-32602, "'" + k + "' must be a finite number" + (nonNegative ? " >= 0" : ""));
+		}
+		return v;
+	}
+
+	private static <E extends Enum<E>> E parseEnum(Class<E> cls, JsonObject p, String k) {
+		String n;
+		try {
+			n = p.get(k).getAsString();
+		} catch (RuntimeException e) {
+			throw new RpcException(-32602, "'" + k + "' must be a string");
+		}
+		for (E c : cls.getEnumConstants()) if (c.name().equals(n)) return c;
+		List<String> valid = new ArrayList<>();
+		for (E c : cls.getEnumConstants()) valid.add(c.name());
+		throw new RpcException(-32602, "Invalid " + k + " '" + n + "'. Valid: " + valid);
+	}
+
+	private static boolean has(JsonObject p, String k) {
+		return p.has(k) && !p.get(k).isJsonNull();
+	}
+
+	private JsonElement configSetSeparation(JsonObject p) {
+		Doc d = doc(p);
+		Rocket r = d.doc.getRocket();
+		FlightConfigurationId id = fcid(d, str(p, "configId"));
+		RocketComponent c = find(d, str(p, "stageId"));
+		if (!(c instanceof AxialStage) || ((AxialStage) c).getStageNumber() <= 0) {
+			throw new RpcException(-32602, "stageId must be a stage above the first one (the first stage has no separation)");
+		}
+		AxialStage stage = (AxialStage) c;
+		StageSeparationConfiguration.SeparationEvent ev = has(p, "event")
+				? parseEnum(StageSeparationConfiguration.SeparationEvent.class, p, "event") : null;
+		Double delay = has(p, "delay") ? finiteNum(p, "delay", true) : null;
+		Double alt = has(p, "altitude") ? finiteNum(p, "altitude", false) : null;
+		if (ev == null && delay == null && alt == null) throw new RpcException(-32602, "Give 'event', 'delay' and/or 'altitude'");
+		FlightConfigurableParameterSet<StageSeparationConfiguration> set = stage.getSeparationConfigurations();
+		StageSeparationConfiguration cur = set.get(id);
+		if (set.isDefault(cur)) { // same as the Swing dialog: never edit the shared default, override for this configuration
+			cur = cur.clone();
+			set.set(id, cur);
+		}
+		if (ev != null) cur.setSeparationEvent(ev);
+		if (alt != null) cur.setSeparationAltitude(alt);
+		if (delay != null) cur.setSeparationDelay(delay);
+		if (cur.getSeparationEvent() == StageSeparationConfiguration.SeparationEvent.NEVER) cur.setSeparationDelay(0); // as in the GUI
+		r.getFlightConfiguration(id).update();
+		JsonObject o = rocketGet(d).getAsJsonObject();
+		o.add("config", configEntry(r, id));
+		return o;
+	}
+
+	private JsonElement motorsSetIgnition(JsonObject p) {
+		Doc d = doc(p);
+		RocketComponent comp = find(d, str(p, "mountId"));
+		if (!(comp instanceof MotorMount)) throw new RpcException(-32004, "Component is not a motor mount");
+		MotorMount mount = (MotorMount) comp;
+		IgnitionEvent ev = has(p, "event") ? parseEnum(IgnitionEvent.class, p, "event") : null;
+		Double delay = has(p, "delay") ? finiteNum(p, "delay", true) : null;
+		if (ev == null && delay == null) throw new RpcException(-32602, "Give 'event' and/or 'delay'");
+		FlightConfigurationId id = realConfig(d, optStr(p, "configId"));
+		MotorConfiguration mc = mount.getMotorConfig(id);
+		if (mc == null || !mc.hasMotor()) throw new RpcException(-32004, "No motor is assigned to this mount in that flight configuration");
+		if (ev != null) mc.setIgnitionEvent(ev);   // motor and ejection delay stay as assigned
+		if (delay != null) mc.setIgnitionDelay(delay);
+		refreshConfig(d, id);
+		JsonObject o = rocketGet(d).getAsJsonObject();
+		o.add("config", configEntry(d.doc.getRocket(), id));
+		return o;
 	}
 
 	// ------------------------------------------------------------------ simulations
@@ -772,9 +1264,12 @@ final class Bridge {
 	}
 
 	private void applyOptions(SimulationOptions opt, JsonObject o) throws Exception {
-		for (String k : o.keySet()) {
-			if (k.equals("configId")) continue;
-			Props.set(opt, k, o.get(k));
+		JsonObject rest = new JsonObject();
+		for (String k : o.keySet()) if (!k.equals("configId")) rest.add(k, o.get(k));
+		Props.setAll(opt, rest);
+		if (rest.has("randomSeed")) {
+			// make turbulent wind reproducible for a given seed (see Extras.reseedWind)
+			Extras.reseedWind(opt, rest.get("randomSeed").getAsInt());
 		}
 	}
 
@@ -838,9 +1333,11 @@ final class Bridge {
 		JsonObject o = obj();
 		o.add("simulation", simBrief(d, s));
 		o.add("summary", flightSummary(fd));
+		java.util.LinkedHashSet<String> uniq = new java.util.LinkedHashSet<>();
+		for (var w : fd.getWarningSet()) uniq.add(w.toString());
+		for (var w : s.getSimulatedWarnings()) uniq.add(w.toString());
 		JsonArray warn = new JsonArray();
-		for (var w : fd.getWarningSet()) warn.add(w.toString());
-		for (var w : s.getSimulatedWarnings()) warn.add(w.toString());
+		for (String w : uniq) warn.add(w);
 		o.add("warnings", warn);
 		boolean series = !p.has("series") || p.get("series").getAsBoolean();
 		int maxPoints = optInt(p, "maxPoints", 800);

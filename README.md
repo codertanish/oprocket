@@ -15,4 +15,19 @@ OpenRocket core (release-24.12) as a sidecar engine and puts a new UI and an MCP
 | `verification/` | accuracy test-suite against OpenRocket reference results |
 | `examples/` | OpenRocket's example designs (`.ork`) |
 
+## Quick start
+```bash
+scripts/build-engine.sh                 # fetch + build OpenRocket 24.12 core and the engine jar (needs a JDK 17+)
+cd app && npm install && npm run dev    # desktop app (development)
+cd app && npm run runtime && npm run dist   # standalone Windows installer with a bundled JRE (no Java needed)
+cd mcp && npm install && npm run build  # MCP server -> see mcp/README.md for Claude Desktop / Claude Code config
+cd verification && npm install && npm test  # accuracy suite -> verification/REPORT.md
+```
+
+## Why the numbers are trustworthy
+The engine jar contains OpenRocket's 927 core classes byte-for-byte (checked in `verification/`); the bridge only does I/O.
+`verification/` compares the bridge against an independent harness that calls the OpenRocket core directly (bit-identical),
+against flights stored by OpenRocket's own GUI in the example files (statistically, tolerances in `verification/REPORT.md`),
+and against hand-computed Barrowman/kinematics/impulse checks.
+
 License: GPL-3.0 (derived from OpenRocket). Created in [T3 Code](https://t3.codes).

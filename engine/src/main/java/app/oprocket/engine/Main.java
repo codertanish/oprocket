@@ -24,7 +24,7 @@ public final class Main {
 		final PrintStream rpcOut = new PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), false, "UTF-8");
 		System.setOut(System.err); // keep stray prints / logback off the protocol channel
 
-		final Gson gson = new GsonBuilder().serializeSpecialFloatingPointValues().create();
+		final Gson gson = new GsonBuilder().serializeNulls().create();
 		final Bridge bridge = new Bridge();
 		bridge.boot();
 
@@ -62,10 +62,37 @@ public final class Main {
 				String msg = root.getMessage() != null ? root.getMessage() : root.getClass().getSimpleName();
 				resp.add("error", err(-32000, msg));
 			}
-			rpcOut.println(gson.toJson(resp));
+			rpcOut.println(gson.toJson(sanitize(resp)));
 			rpcOut.flush();
 		}
 		System.exit(0);
+	}
+
+	/** JSON has no NaN/Infinity: replace them with null (never invent a 0). Applied to every outgoing message. */
+	static JsonElement sanitize(JsonElement e) {
+		if (e == null || e.isJsonNull()) return e;
+		if (e.isJsonObject()) {
+			for (java.util.Map.Entry<String, JsonElement> en : e.getAsJsonObject().entrySet()) {
+				JsonElement v = en.getValue();
+				if (v.isJsonPrimitive() || v.isJsonNull()) en.setValue(sanitize(v));
+				else sanitize(v);
+			}
+			return e;
+		}
+		if (e.isJsonArray()) {
+			com.google.gson.JsonArray a = e.getAsJsonArray();
+			for (int i = 0; i < a.size(); i++) {
+				JsonElement v = a.get(i);
+				if (v.isJsonPrimitive()) a.set(i, sanitize(v)); else sanitize(v);
+			}
+			return e;
+		}
+		com.google.gson.JsonPrimitive pr = e.getAsJsonPrimitive();
+		if (pr.isNumber()) {
+			double d = pr.getAsDouble();
+			if (Double.isNaN(d) || Double.isInfinite(d)) return com.google.gson.JsonNull.INSTANCE;
+		}
+		return e;
 	}
 
 	private static JsonObject err(int code, String message) {

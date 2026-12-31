@@ -7,3 +7,13 @@ build/
 vendor/openrocket/
 engine/build/
 .DS_Store
+app/release/
+app/build/
+app/test-results/
+mcp/dist/
+verification/results/*.tap
+verification/reference-harness/build/
+verification/reference-harness/.gradle/
+*.out
+app/screenshots/
+app/e2e/_*.spec.ts
