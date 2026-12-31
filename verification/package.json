@@ -1,0 +1,14 @@
+{
+  "name": "@oprocket/verification",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Independent verification suite: proves OPRocket engine numbers are OpenRocket's own.",
+  "scripts": {
+    "ref": "node scripts/gen-reference.js",
+    "test": "node scripts/run-all.js",
+    "report": "node scripts/make-report.js"
+  },
+  "dependencies": {
+    "@oprocket/engine-client": "file:../packages/engine-client"
+  }
+}
