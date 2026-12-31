@@ -24,6 +24,13 @@ cd mcp && npm install && npm run build  # MCP server -> see mcp/README.md for Cl
 cd verification && npm install && npm test  # accuracy suite -> verification/REPORT.md
 ```
 
+## Download
+Windows installer: see [Releases](../../releases). It is unsigned (SmartScreen will warn; compare the SHA-256 on the release page).
+
+## Security
+Design files are untrusted input, the desktop window is sandboxed, and the MCP server only listens on localhost unless you give it a token.
+[SECURITY.md](SECURITY.md) lists the threat model and the test that covers each defence.
+
 ## Why the numbers are trustworthy
 The engine jar contains OpenRocket's 927 core classes byte-for-byte (checked in `verification/`); the bridge only does I/O.
 `verification/` compares the bridge against an independent harness that calls the OpenRocket core directly (bit-identical),

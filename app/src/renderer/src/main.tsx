@@ -8,6 +8,7 @@ import './styles/motors.css'
 import './styles/view3d.css'
 import './styles/simulate.css'
 import './styles/polish.css'
+import './styles/playful.css'
 import { App } from './App'
 
 createRoot(document.getElementById('root')!).render(

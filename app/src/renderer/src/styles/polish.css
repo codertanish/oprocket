@@ -39,7 +39,6 @@ a:not(.btn):not(.card):hover, .linkbtn:hover { background-size: 100% 1px; }
 .trow.sel::before, .mrow.sel::before { width: 2px; }
 .trow .ticon { transition: transform var(--t-med) var(--ease), color var(--t-fast); }
 .trow:hover .ticon { transform: scale(1.12); }
-.mrow:hover .mn b, .cfg:hover .cfg-text b, .sim-item:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--ink) 45%, transparent); }
 
 /* cards, tiles, mounts lift a little */
 .card:hover { transform: translateY(-2px); box-shadow: 0 8px 22px color-mix(in srgb, var(--ink) 14%, transparent); border-color: var(--line-strong); }
@@ -48,7 +47,6 @@ a:not(.btn):not(.card):hover, .linkbtn:hover { background-size: 100% 1px; }
 .hero-tile:hover { transform: translateY(-2px); border-color: var(--line-strong); box-shadow: 0 6px 18px color-mix(in srgb, var(--ink) 10%, transparent); }
 .mount:hover { border-color: var(--ink-3); }
 .pal-item:hover { transform: translateX(2px); }
-.pal-item:hover span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .chip:hover, .vchip:hover { border-color: var(--ink-3); }
 .chip.on, .vchip.on { background: var(--sel); border-color: var(--ink-3); color: var(--ink); }
 

@@ -1,0 +1,114 @@
+/* ============================================================ playful: squiggles, swooshes, springs
+   Loaded after polish.css. A small set of recurring ideas so it reads as one personality, not decoration:
+     1. the squiggle - a wavy underline that draws in and then ripples, used wherever something invites a click
+     2. the swoosh   - a rocket-trail stroke drawn under page titles, once, on arrival
+     3. the spring   - a slight overshoot on things that toggle or land
+   All of it is transform, opacity, clip-path or mask position; reduced-motion switches the movement off (see the end). */
+:root {
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+  --squiggle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='5' viewBox='0 0 12 5'%3E%3Cpath d='M0 2.5Q3 0 6 2.5T12 2.5' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+  --swoosh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 8' preserveAspectRatio='none'%3E%3Cpath d='M2 6.2C22 2.2 46 1.6 64 3.4S92 4.6 98 1.8' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+@keyframes ripple { to { mask-position: 12px 0; -webkit-mask-position: 12px 0; } }
+@keyframes draw-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-5px) rotate(-3deg); } }
+@keyframes breathe { 50% { opacity: .55; } }
+
+/* ---- 1. top navigation: hover squiggles, the current tab sits on a solid bar that springs in */
+.tabs button::before, .sim-tabs button[role=tab]::before {
+  content: ''; position: absolute; left: 12px; right: 12px; bottom: -9px; height: 5px; pointer-events: none;
+  background: var(--accent); -webkit-mask: var(--squiggle) repeat-x 0 0 / 12px 5px; mask: var(--squiggle) repeat-x 0 0 / 12px 5px;
+  clip-path: inset(0 100% 0 0); transition: clip-path 280ms var(--ease);
+}
+.sim-tabs button[role=tab]::before { bottom: -4px; }
+.tabs button:not(.on):hover::before, .sim-tabs button[role=tab]:not(.on):hover::before, .tabs button:not(.on):focus-visible::before, .sim-tabs button[role=tab]:not(.on):focus-visible::before {
+  clip-path: inset(0 0 0 0); animation: ripple 900ms linear infinite;
+}
+.tabs button:not(.on):hover::after, .sim-tabs button[role=tab]:not(.on):hover::after { transform: scaleX(0); }
+.tabs button::after, .sim-tabs button[role=tab]::after { transition: transform 360ms var(--spring), background-color var(--t-fast); }
+.tabs button svg { transition: transform 300ms var(--spring), color var(--t-fast); }
+.tabs button:hover svg { transform: translateY(-1px) rotate(-6deg) scale(1.08); }
+
+/* ---- links and link-buttons: the straight underline hands over to a wavy one (always present, only its colour changes) */
+a:not(.btn):not(.card), .linkbtn { text-decoration: underline wavy transparent; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+a:not(.btn):not(.card):hover, .linkbtn:hover { background-size: 0 1px; text-decoration-color: var(--accent); }
+.buy-menu a, .recent a, .menu-item { text-decoration: none; }
+
+/* ---- 2. titles: the swoosh is drawn once under the page's own heading */
+.start-head h2, .bom-head h1 { position: relative; display: inline-block; margin-bottom: 9px; }
+.start-head h2::after, .bom-head h1::after {
+  content: ''; position: absolute; left: -2px; bottom: -7px; width: calc(100% + 10px); height: 7px; pointer-events: none;
+  background: var(--accent); -webkit-mask: var(--swoosh) no-repeat 0 0 / 100% 100%; mask: var(--swoosh) no-repeat 0 0 / 100% 100%;
+  animation: draw-in 700ms 180ms var(--ease) both;
+}
+
+/* ---- words that carry a definition: dotted only where it is a glossary term (table heads, tile titles, stat names);
+        form labels, spans and bold terms show a wavy underline on hover so a field list stays calm */
+th[data-tip], dt[data-tip], h4[data-tip], .hero-tile .ht-l[data-tip], .stab-k[data-tip] {
+  text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--ink-3) 75%, transparent);
+}
+span[data-tip]:not([class*=icon]):not(.chip):not(.vchip):not(.cls-badge), label[data-tip], b[data-tip]:not(.btn), .frow > label {
+  text-decoration: underline wavy transparent; text-decoration-thickness: 1px; text-underline-offset: 4px;
+  transition: text-decoration-color var(--t-med) var(--ease);
+}
+span[data-tip]:not([class*=icon]):not(.chip):not(.vchip):not(.cls-badge):hover, label[data-tip]:hover, b[data-tip]:not(.btn):hover, .frow:hover > label {
+  text-decoration-color: var(--accent);
+}
+th[data-tip]:hover, dt[data-tip]:hover, h4[data-tip]:hover { text-decoration-style: wavy; text-decoration-color: var(--accent); }
+
+/* ---- list names: a wavy underline fades in on hover.
+        The decoration is always present and only its colour changes, which repaints reliably and can be transitioned.
+        These names are truncated with overflow:hidden, which clips a decoration drawn under the line box, so the box is
+        made a little taller and pulled back with a negative margin (the layout does not move). */
+.tname, .mrow .mn b, .cfg-text b, .sim-item b, .card-meta b, .recent .rn, .pal-item span {
+  padding-bottom: 5px; margin-bottom: -5px;
+  text-decoration: underline wavy transparent; text-decoration-thickness: 1px; text-underline-offset: 3px;
+  transition: text-decoration-color var(--t-med) var(--ease);
+}
+.mrow:hover .mn b, .cfg:hover .cfg-text b, .sim-item:hover b, .pal-item:hover span, .trow:hover .tname, .card:hover .card-meta b, .recent button:hover .rn {
+  text-decoration-color: color-mix(in srgb, var(--accent) 85%, transparent);
+}
+
+/* ---- 3. springs */
+.switch span { transition: transform 320ms var(--spring), background-color var(--t-fast); }
+.chip:active, .vchip:active { transform: scale(.94); }
+.btn.primary svg, .btn svg { transition: transform 260ms var(--spring); }
+.btn.primary:hover:not(:disabled) svg { transform: translate(2px, -2px); }
+.btn:not(.primary):hover:not(:disabled) svg { transform: translateY(-1px); }
+.home-btn svg, .brand svg { transition: transform 520ms var(--spring); }
+.home-btn:hover svg, .brand:hover svg { transform: rotate(90deg) scale(1.08); }
+.section-head .chev { transition: transform 260ms var(--spring); }
+.seg button, .units button, [role=radio] { transition: background-color var(--t-fast), color var(--t-fast), transform 200ms var(--spring); }
+[role=radio]:active { transform: scale(.94); }
+.icon-btn:hover:not(:disabled) svg { transform: scale(1.1); }
+.icon-btn svg { transition: transform 220ms var(--spring); }
+
+/* ---- start screen: the rocket on a card lifts off a little, thumbnails breathe while they load */
+.card .silhouette { transition: transform 420ms var(--spring); }
+.card:hover .silhouette { transform: translate(5px, -4px) rotate(-3deg) scale(1.03); }
+.thumb.loading { animation: breathe 1.4s ease-in-out infinite; }
+.gallery .card { animation: rise 360ms var(--ease) both; }
+.gallery .card:nth-child(4n+2) { animation-delay: 40ms; } .gallery .card:nth-child(4n+3) { animation-delay: 80ms; } .gallery .card:nth-child(4n) { animation-delay: 120ms; }
+
+/* ---- results arrive one after another */
+.hero-row > .hero-tile { animation: rise 340ms var(--ease) both; }
+.hero-row > .hero-tile:nth-child(2) { animation-delay: 50ms; } .hero-row > .hero-tile:nth-child(3) { animation-delay: 100ms; }
+.hero-row > .hero-tile:nth-child(4) { animation-delay: 150ms; } .hero-row > .hero-tile:nth-child(5) { animation-delay: 200ms; }
+.hero-tile .ht-v { display: inline-block; transition: transform 300ms var(--spring); transform-origin: left bottom; }
+.hero-tile:hover .ht-v { transform: scale(1.04); }
+.bom-table tbody tr { animation: rise 260ms var(--ease) both; }
+
+/* ---- empty states: the icon floats */
+.empty-state > svg { animation: bob 3.2s ease-in-out infinite; color: var(--ink-3); }
+
+/* ---- a ring that looks the same everywhere keyboard focus lands */
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; box-shadow: none; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tabs button::before, .sim-tabs button[role=tab]::before { animation: none !important; }
+  .empty-state > svg, .thumb.loading { animation: none !important; }
+  .start-head h2::after, .bom-head h1::after { animation: none !important; }
+}

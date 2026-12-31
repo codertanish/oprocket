@@ -19,13 +19,15 @@
 .menu-item.danger { color: var(--bad); }
 .menu-item.danger svg { color: inherit; }
 .menu-item:disabled { opacity: 0.45; cursor: default; }
-.mounts { padding: 0 10px 14px; display: grid; gap: 8px; align-content: start; }
-.mount { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); display: grid; gap: 8px; cursor: pointer; transition: border-color 120ms, box-shadow 120ms, background 120ms; }
+.mounts { padding: 0 10px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-content: start; }
+.cfg-pane { overflow-x: hidden; }
+.mount { min-width: 0; grid-template-columns: minmax(0, 1fr); padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); display: grid; gap: 8px; cursor: pointer; transition: border-color 120ms, box-shadow 120ms, background 120ms; }
 .mount:hover { border-color: var(--line-strong); }
 .mount.sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .mount-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .mount-top b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mount-top .muted { margin-left: auto; white-space: nowrap; }
+.mount-top .muted { margin-left: auto; white-space: nowrap; flex: none; }
+.mount-top b { flex: 0 1 auto; min-width: 0; }
 .mount-motor { display: flex; align-items: center; gap: 8px; }
 .mount-motor .mm-name { font-size: var(--fs-lg); font-weight: 650; letter-spacing: -0.01em; }
 .mount-motor .icon-btn { margin-left: auto; }
@@ -247,6 +249,6 @@ button[data-tip], [role=button][data-tip], .trow[data-tip], .pal-item[data-tip] 
 .multi-paint { display: grid; gap: 6px; padding: 8px 12px 4px; }
 .glyphs .glyph { color: var(--ink-2); fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .glyphs .glyph.sel { color: var(--accent-ink); }
-.mount-ign { flex-wrap: nowrap; }
-.mount-ign select { flex: 1; min-width: 0; }
+.mount-ign { flex-wrap: wrap; }
+.mount-ign select { flex: 1 1 130px; min-width: 0; }
 .sh.sel[style] { fill-opacity: .8; }
