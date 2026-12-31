@@ -1,7 +1,7 @@
 {
   "name": "oprocket-app",
   "productName": "OPRocket",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "OPRocket – model-rocket design & flight simulation (real OpenRocket core)",
   "author": "OPRocket",
   "license": "GPL-3.0-only",
