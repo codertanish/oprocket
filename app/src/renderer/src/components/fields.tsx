@@ -65,9 +65,22 @@ export function NumberField(p: NumberProps): ReactNode {
   const [draft, setDraft] = useState<string | null>(null)
   const ref = useRef<HTMLInputElement>(null)
   const unit = isInt ? '' : unitLabel(sys, q)
-  const [dragRange, setDragRange] = useState<{ min: number; max: number } | null>(null)
+  // The slider shows `live` while the user is moving it: the committed value only arrives after the
+  // debounce + engine round-trip, and a controlled thumb would otherwise snap back mid-drag / mid-keypress.
+  const [live, setLive] = useState<number | null>(null)
+  const liveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // The range is remembered, so the thumb does not hop around as the value changes. It is only re-derived when the
+  // value leaves it, or is dwarfed by it (a different part with another scale, a typed value, undo).
+  const rangeRef = useRef<{ min: number; max: number } | null>(null)
 
-  useEffect(() => { setDraft(null) }, [p.value, sys])
+  const interacting = useRef(false)
+  useEffect(() => { setDraft(null); if (!interacting.current) setLive(null) }, [p.value, sys])
+  useEffect(() => () => { if (liveTimer.current) clearTimeout(liveTimer.current) }, [])
+  const releaseLive = (): void => {
+    if (liveTimer.current) clearTimeout(liveTimer.current)
+    // if the commit was refused/clamped the value never changes, so let go after the debounce has had time to land
+    liveTimer.current = setTimeout(() => setLive(null), 700)
+  }
 
   const commit = (text: string, debounce = 0): void => {
     const si = isInt ? (Number.isFinite(parseInt(text, 10)) ? parseInt(text, 10) : null) : parseQty(sys, q, text)
@@ -149,18 +162,27 @@ export function NumberField(p: NumberProps): ReactNode {
   const wantSlider = !p.bare && !p.disabled && p.slider !== false && (isInt || !!def) && Number.isFinite(p.value)
   let below: ReactNode = null
   if (wantSlider) {
-    const r = dragRange ?? sliderRange(p.value, q, isInt)
-    const lo = p.min !== undefined ? Math.max(r.min, p.min) : r.min
-    const hi = p.max !== undefined ? Math.min(r.max, p.max) : r.max
+    const cur = live ?? p.value
+    let r = rangeRef.current
+    const span = r ? r.max - r.min : 0
+    const stale = !r || cur < r.min - 1e-12 || cur > r.max + 1e-12 || (!isInt && q !== 'temperature' && q !== 'pressure' && r.min >= 0 && Math.abs(cur) > 0 && span > Math.abs(cur) * 14)
+    if (stale && live === null) { r = sliderRange(p.value, q, isInt); rangeRef.current = r }
+    const rr = r ?? sliderRange(p.value, q, isInt)
+    const lo = p.min !== undefined ? Math.max(rr.min, p.min) : rr.min
+    const hi = p.max !== undefined ? Math.min(rr.max, p.max) : rr.max
     const step = isInt ? 1 : Math.max((hi - lo) / 400, def ? Math.abs(def.from(stepFor(sys, q)) - def.from(0)) / 4 : 0) || (hi - lo) / 400
     below = (
-      <input type="range" className="fslider" min={lo} max={hi} step={step} value={Math.min(hi, Math.max(lo, p.value))} aria-label={`${p.label} slider`}
-        onPointerDown={() => setDragRange({ min: lo, max: hi })}
-        onPointerUp={() => setDragRange(null)} onBlur={() => setDragRange(null)}
+      <input type="range" className="fslider" min={lo} max={hi} step={step} value={Math.min(hi, Math.max(lo, cur))} aria-label={`${p.label} slider`}
+        onPointerDown={() => { interacting.current = true; if (liveTimer.current) clearTimeout(liveTimer.current) }}
+        onPointerUp={releaseLive} onKeyUp={releaseLive} onBlur={releaseLive}
         onChange={(e) => {
           const v = isInt ? Math.round(Number(e.target.value)) : Number(e.target.value)
+          interacting.current = true
+          if (liveTimer.current) clearTimeout(liveTimer.current)
+          setLive(v)
           setDraft(isInt ? String(v) : trim(def ? def.to(v) : v, def?.dec ?? 4))
           p.onCommit(v, 120)
+          if (!(e.nativeEvent as InputEvent & { buttons?: number }).buttons) releaseLive()
         }} />
     )
   }

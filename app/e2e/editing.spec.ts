@@ -92,6 +92,46 @@ test('sliders edit numbers; dropping a part on the rocket adds it', async () => 
   await expect.poll(rows).toBe(n + 1)
 })
 
+test('sliders are steady: keys only ever move one way, the range holds, a drag follows the pointer', async () => {
+  await page.locator('.trow', { hasText: 'Nose cone' }).click()
+  const row = page.locator('.frow', { has: page.getByText('Length', { exact: true }) })
+  const input = row.locator('input.num').first()
+  const slider = row.locator('input.fslider')
+  const read = async (): Promise<{ v: number; min: string; max: string }> => ({
+    v: parseFloat(await input.inputValue()),
+    min: await slider.getAttribute('min') ?? '', max: await slider.getAttribute('max') ?? ''
+  })
+  const start = await read()
+  await slider.focus()
+  let prev = start.v
+  for (let i = 0; i < 10; i++) {
+    await slider.press('ArrowRight')
+    const cur = parseFloat(await input.inputValue())
+    expect(cur).toBeGreaterThan(prev) // never steps back
+    prev = cur
+  }
+  await expect.poll(async () => (await read()).v).toBeGreaterThan(start.v)
+  const afterKeys = await read()
+  await page.waitForTimeout(900) // the debounced edit has landed and the engine has answered
+  const settled = await read()
+  expect(settled.min).toBe(start.min) // range did not re-centre on the new value
+  expect(settled.max).toBe(start.max)
+  expect(Math.abs(settled.v - afterKeys.v)).toBeLessThan(1e-9)
+
+  // drag the thumb to the middle of the track, then back towards the start: the value follows
+  const box = (await slider.boundingBox())!
+  const y = box.y + box.height / 2
+  await page.mouse.move(box.x + box.width * 0.2, y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.5, y, { steps: 10 })
+  await page.mouse.up()
+  await page.waitForTimeout(900)
+  const frac = (Number(await slider.inputValue()) - Number(settled.min)) / (Number(settled.max) - Number(settled.min))
+  expect(frac).toBeGreaterThan(0.3)
+  expect(frac).toBeLessThan(0.7)
+  expect((await read()).max).toBe(start.max)
+})
+
 test('motors: the rocket strip shows the mounts and takes dropped motors', async () => {
   await page.getByRole('tab', { name: /Motors/ }).click()
   await expect(page.locator('.mini-rocket .mzone').first()).toBeVisible()
