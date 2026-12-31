@@ -1,0 +1,46 @@
+appId: app.oprocket.desktop
+productName: OPRocket
+copyright: OPRocket contributors (GPL-3.0-only; includes OpenRocket 24.12 core)
+directories:
+  output: release
+  buildResources: resources
+files:
+  - out/**
+  - package.json
+asar: true
+npmRebuild: false
+# Engine sidecar: fat jar + jlinked Java runtime (npm run runtime) + example designs
+extraResources:
+  - from: ../engine/build/libs/oprocket-engine.jar
+    to: engine/oprocket-engine.jar
+  - from: build/runtime
+    to: runtime
+  - from: ../examples
+    to: examples
+    filter: ['**/*.ork']
+fileAssociations:
+  - ext: ork
+    name: OpenRocket design
+    description: OpenRocket design
+    role: Editor
+win:
+  icon: resources/icon.png
+  target:
+    - target: nsis
+      arch: x64
+  # no code signing (icon + metadata are still applied via rcedit)
+  signExecutable: false
+  forceCodeSigning: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  artifactName: OPRocket-Setup-${version}.${ext}
+mac:
+  icon: resources/icon.png
+  category: public.app-category.education
+  target: dmg
+linux:
+  icon: resources/icon.png
+  category: Education
+  target: AppImage

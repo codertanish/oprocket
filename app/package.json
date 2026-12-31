@@ -1,0 +1,42 @@
+{
+  "name": "oprocket-app",
+  "productName": "OPRocket",
+  "version": "0.1.0",
+  "description": "OPRocket – model-rocket design & flight simulation (real OpenRocket core)",
+  "author": "OPRocket",
+  "license": "GPL-3.0-only",
+  "private": true,
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.node.json",
+    "test:e2e": "electron-vite build && playwright test",
+    "runtime": "powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/make-runtime.ps1",
+    "pack": "electron-vite build && electron-builder --dir",
+    "dist": "electron-vite build && electron-builder --win"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.2",
+    "@fontsource/ibm-plex-sans": "^6.0.2",
+    "@oprocket/engine-client": "file:../packages/engine-client",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0",
+    "zustand": "^5.1.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

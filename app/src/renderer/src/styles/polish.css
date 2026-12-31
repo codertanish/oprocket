@@ -1,0 +1,89 @@
+/* ============================================================ polish: motion, hover, underline
+   Loaded last. Everything here is feel, not layout. Transform and opacity mostly; short and eased. */
+:root { --t-fast: 120ms; --t-med: 200ms; }
+
+/* one shared transition for everything clickable */
+button, a, select, input, .trow, .mrow, .cfg, .card, .sim-item, .mount, .chip, .vchip, .hero-tile, .pal-item, .menu-item, .recent button, .section-head, .swatch, .sw {
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease),
+    box-shadow var(--t-med) var(--ease), transform var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
+}
+
+/* buttons: a visible response to hover and press */
+.btn { position: relative; }
+.btn:hover:not(:disabled) { border-color: var(--ink-3); }
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .pal-item:active { transform: scale(.97); }
+.btn.primary:hover:not(:disabled) { box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 25%, transparent); transform: translateY(-1px); }
+.btn.primary:active:not(:disabled) { transform: translateY(0) scale(.98); box-shadow: none; }
+.btn.ghost:hover:not(:disabled) { border-color: transparent; }
+.icon-btn:hover:not(:disabled) { transform: translateY(-1px); }
+
+/* top navigation: underline that slides in */
+.tabs button { position: relative; background: transparent !important; box-shadow: none !important; border-radius: var(--r-md); }
+.tabs button::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -9px; height: 2px; border-radius: 2px; background: var(--ink); transform: scaleX(0); transform-origin: left; transition: transform var(--t-med) var(--ease), background-color var(--t-fast); }
+.tabs button:hover { background: var(--surface-2) !important; }
+.tabs button:hover::after { transform: scaleX(.45); background: var(--ink-3); }
+.tabs button.on::after { transform: scaleX(1); background: var(--ink); }
+.tabs button.on svg { color: var(--ink); }
+.topbar { position: relative; }
+
+/* text links and link-like buttons: underline grows from the left */
+a:not(.btn):not(.card), .linkbtn { text-decoration: none; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size var(--t-med) var(--ease), color var(--t-fast); padding-bottom: 1px; }
+a:not(.btn):not(.card):hover, .linkbtn:hover { background-size: 100% 1px; }
+.buy-menu a:hover, .recent a:hover { background-size: 0 1px; }
+
+/* lists: rows react, the current one is calm and clear */
+.trow, .mrow, .cfg, .sim-item { position: relative; }
+.trow:hover, .mrow:hover, .cfg:hover, .sim-item:hover { background: var(--surface-2); }
+.trow.sel, .mrow.sel, .cfg.sel, .sim-item.sel { background: var(--sel); }
+.trow::before, .mrow.sel::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 0; border-radius: 2px; background: var(--ink); transition: width var(--t-fast) var(--ease); }
+.trow.sel::before, .mrow.sel::before { width: 2px; }
+.trow .ticon { transition: transform var(--t-med) var(--ease), color var(--t-fast); }
+.trow:hover .ticon { transform: scale(1.12); }
+.mrow:hover .mn b, .cfg:hover .cfg-text b, .sim-item:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--ink) 45%, transparent); }
+
+/* cards, tiles, mounts lift a little */
+.card:hover { transform: translateY(-2px); box-shadow: 0 8px 22px color-mix(in srgb, var(--ink) 14%, transparent); border-color: var(--line-strong); }
+.card:active { transform: translateY(0); }
+.hero-tile { transition: border-color var(--t-fast), transform var(--t-med) var(--ease), box-shadow var(--t-med) var(--ease); }
+.hero-tile:hover { transform: translateY(-2px); border-color: var(--line-strong); box-shadow: 0 6px 18px color-mix(in srgb, var(--ink) 10%, transparent); }
+.mount:hover { border-color: var(--ink-3); }
+.pal-item:hover { transform: translateX(2px); }
+.pal-item:hover span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.chip:hover, .vchip:hover { border-color: var(--ink-3); }
+.chip.on, .vchip.on { background: var(--sel); border-color: var(--ink-3); color: var(--ink); }
+
+/* inputs: obvious hover and focus */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea { transition: border-color var(--t-fast), box-shadow var(--t-med) var(--ease), background-color var(--t-fast); }
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):hover, select:hover, textarea:hover { border-color: var(--ink-3); }
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):focus, select:focus, textarea:focus { border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, #3a6fd8 28%, transparent); outline: none; }
+.switch { transition: background-color var(--t-med) var(--ease); }
+.switch span { transition: transform var(--t-med) var(--ease), background-color var(--t-fast); }
+input[type=range] { accent-color: var(--ink); }
+.fslider::-webkit-slider-thumb { transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast); }
+.fslider:hover::-webkit-slider-thumb { transform: scale(1.2); }
+
+/* panes and dialogs arrive instead of snapping */
+@keyframes pane-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(.97) translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.stage > * { animation: pane-in 220ms var(--ease) both; }
+.sim-main .sim-wrap > :not(.sim-tabs):not(.sim-title) { animation: pane-in 220ms var(--ease) both; }
+.popover, .ctxmenu, .buy-menu, .export-menu { animation: pop-in 140ms var(--ease) both; transform-origin: top left; }
+.modal, [role=dialog] { animation: pop-in 180ms var(--ease) both; }
+.modal-back { animation: fade-in 160ms ease both; }
+.toast { animation: pane-in 220ms var(--ease) both; }
+
+/* tables */
+.bom-table tbody tr, .data-table tbody tr, .pk-table tbody tr, .fin-table tbody tr { transition: background-color var(--t-fast); }
+.data-table tbody tr:hover { background: var(--surface-2); }
+
+/* scrollbars match the app */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink-3) 55%, transparent) transparent; }
+
+/* selection and drawing */
+.sh { transition: fill var(--t-fast), stroke var(--t-fast), stroke-width var(--t-fast), opacity var(--t-fast); }
+.sh:hover:not(.sel) { stroke-width: 1.8; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}
