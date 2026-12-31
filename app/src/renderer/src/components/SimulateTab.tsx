@@ -17,6 +17,7 @@ import { showContextMenu } from './ContextMenu'
 import { Icon } from './Icon'
 import { Popover } from './Popover'
 import { NumberField, SelectField, TextField, ToggleField } from './fields'
+import { Visualizer } from './Visualizer'
 import { FlightPlot, PlotKey, svgToPng, legendItems, lineStyle, useDark, EVENT_MAJOR } from './charts'
 
 // ------------------------------------------------------------------ option groups
@@ -295,7 +296,7 @@ const PLOT_PRESETS: { id: string; label: string; keys: string[]; tip: string }[]
 ]
 const QUICK = ['altitude', 'vertical_velocity', 'total_velocity', 'vertical_acceleration', 'thrust', 'drag_force', 'mach_number', 'stability_margin_calibers', 'mass', 'cg_location', 'cp_location', 'angle_of_attack', 'lateral_distance', 'thrust_to_weight_ratio']
 
-type SimPane = 'flight' | 'details' | 'data' | 'conditions'
+type SimPane = 'flight' | 'details' | 'data' | 'visualizer' | 'conditions'
 interface PlotState {
   tab: SimPane
   setTab: (t: SimPane) => void
@@ -625,7 +626,7 @@ export function SimulateTab(): ReactNode {
               </button>
             </div>
             <div className="sim-tabs" role="tablist" aria-label="Simulation sections">
-              {([['flight', 'Flight'], ['details', 'Details'], ['data', 'Data'], ['conditions', 'Launch conditions']] as const).map(([id, label]) => (
+              {([['flight', 'Flight'], ['details', 'Details'], ['data', 'Data'], ['visualizer', 'Visualizer'], ['conditions', 'Launch conditions']] as const).map(([id, label]) => (
                 <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>
               ))}
               <span className="grow" />
@@ -633,6 +634,8 @@ export function SimulateTab(): ReactNode {
             </div>
             {tab === 'conditions' ? (
               <div className="panel"><OptionsForm key={sim.id} sim={sim} st={optSt} /></div>
+            ) : tab === 'visualizer' ? (
+              <Visualizer sim={sim} r={r} busy={busy} onRun={() => void runSim(sim.id)} />
             ) : r && an ? <Results sim={sim} r={r} an={an} ps={ps} opts={optSt.opts} /> : busy ? (
               <div className="empty-state panel"><span className="spinner dark" /><h3>Running OpenRocket’s flight simulator…</h3></div>
             ) : (

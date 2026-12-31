@@ -42,5 +42,5 @@ export const NICE: Record<string, string> = {
   altitude: 'Altitude', vertical_velocity: 'Vertical velocity', total_velocity: 'Speed', vertical_acceleration: 'Vertical acceleration', total_acceleration: 'Acceleration',
   mach_number: 'Mach number', thrust: 'Thrust', drag_force: 'Drag', stability_margin_calibers: 'Stability (cal)', mass: 'Mass', cg_location: 'CG position', cp_location: 'CP position',
   angle_of_attack: 'Angle of attack', lateral_distance: 'Lateral distance', drag_coefficient: 'Drag coefficient', air_temperature: 'Air temperature', air_pressure: 'Air pressure',
-  vertical_orientation_zenith: 'Tilt from vertical', thrust_to_weight_ratio: 'Thrust-to-weight', wind_velocity: 'Wind speed', lateral_velocity: 'Lateral velocity', speed_of_sound: 'Speed of sound'
+  vertical_orientation_zenith: 'Vertical orientation (zenith)', thrust_to_weight_ratio: 'Thrust-to-weight', wind_velocity: 'Wind speed', lateral_velocity: 'Lateral velocity', speed_of_sound: 'Speed of sound'
 }

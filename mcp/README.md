@@ -108,6 +108,9 @@ Any other MCP host works the same way: command `node`, args `[".../mcp/dist/inde
 | | `oprocket_set_stage_separation` | when a stage / booster separates (UPPER_IGNITION, BURNOUT, EJECTION, ... + delay) per flight configuration |
 
 Repeated parts, clusters and comments need no extra tool: `oprocket_edit_component` with `instanceCount` (lugs, rail buttons, rings, pods, boosters), `cluster` (e.g. `"3-ring"`) and `comment`.
+| CAD | `oprocket_export_cad` | STEP (one named solid per component, mm), STL, per-part STL, DXF/SVG flat profiles or CSV parts table; `axis` = nose-to-tail direction (`-Z` for nose-up in Z-up CAD); never overwrites without `overwrite=true`, refuses `..` segments, the examples folder and paths outside `OPROCKET_MCP_ROOTS` |
+| | `oprocket_import_cad` | new rocket from a STEP file or parts table (CSV/JSON); parts are matched by NAME (`NC_` `BT_` `FIN_`... + `[key=value]` hints) and measured from the geometry; `preview_only` lists how each part is recognised, `type_overrides` / `unmatched` handle the rest |
+| | `oprocket_cad_naming_rules` | the naming convention, units and axis (also resource `oprocket://cad-rules`); see [docs/CAD.md](../docs/CAD.md) |
 | simulation | `oprocket_list_simulations`, `oprocket_create_simulation`, `oprocket_delete_simulation` | manage simulations |
 | | `oprocket_set_simulation_options` | wind, launch rod, atmosphere, time step, `randomSeed`, ... (units accepted) |
 | | `oprocket_run_simulation` | `random_seed` for reproducible wind; headline results, flight events, warnings, **down-sampled trajectory table** (default 25 rows, selectable variables, event rows labelled) |
@@ -184,6 +187,7 @@ Options were swept on a temporary simulation copy; your simulation is unchanged.
   adds/moves/removes components (with rollback), builds a rocket from scratch, finds + assigns a motor, flies it, saves/reopens,
   runs sweeps (option and component) and checks restoration, and exercises the error paths.
 * `test/http.test.ts` - the same server over Streamable HTTP.
+* `test/cad.test.ts` - the CAD tools: STEP/STL/DXF/SVG/CSV export, export -> import round trip through the engine, a hand-made "from Onshape" STEP, parts tables, path confinement and overwrite protection.
 
 Set `OPROCKET_ENGINE_JAR` to test another engine build.
 

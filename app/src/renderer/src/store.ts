@@ -267,6 +267,17 @@ export async function newDoc(): Promise<void> {
   } catch (e) { toast(`Could not create a new rocket: ${errMsg(e)}`, 'error') }
 }
 
+/** Make a design that already exists in the engine (e.g. one just built from a CAD file) the open one, and close the previous one. It counts as unsaved. */
+export async function adoptDoc(docId: string, name: string, loadWarnings: string[] = []): Promise<void> {
+  const prev = get().doc
+  if (prev && prev.docId !== docId) { try { await rpc('doc.close', { docId: prev.docId }) } catch { /* already gone */ } }
+  resetDocState()
+  set({ doc: { docId, name, path: null, dirty: true, loadWarnings } })
+  await refreshAll()
+  set({ ...one(get().rocket?.tree.id ?? null), selectedSimId: get().sims[0]?.id ?? null })
+  requestFit()
+}
+
 export async function closeDoc(): Promise<void> {
   if (!(await guardDirty())) return
   await closeEngineDoc()

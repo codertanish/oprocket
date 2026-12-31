@@ -3,6 +3,7 @@ import { useStore, newDoc, openDialog, openPath } from '@/store'
 import { useThumbs, type Thumb } from '@/lib/thumbs'
 import { formatQty } from '@/lib/units'
 import { Icon, Logo } from './Icon'
+import { openCadImport } from '@/lib/cadUi'
 
 function Silhouette({ t }: { t: Thumb }): ReactNode {
   const pad = Math.max(t.length * 0.04, 0.01)
@@ -31,6 +32,7 @@ export function StartScreen(): ReactNode {
         <div className="start-actions">
           <button className="btn primary big" onClick={() => void newDoc()}><Icon name="plus" size={16} /> New rocket</button>
           <button className="btn big" onClick={() => void openDialog()}><Icon name="open" size={16} /> Open design…</button>
+          <button className="btn big" onClick={() => void openCadImport()} disabled={!ready} title="Build a design from a STEP file or parts table made in Onshape or another CAD program"><Icon name="download" size={16} /> Import from CAD…</button>
         </div>
         <h2 className="side-h">Recent</h2>
         {recent.length === 0 ? (

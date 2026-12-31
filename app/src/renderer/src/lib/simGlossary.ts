@@ -100,7 +100,7 @@ export const VARIABLE: Record<string, string> = {
   roll_rate: 'Spin rate about the rocket’s long axis.',
   pitch_rate: 'Rate of nose up/down rotation.',
   yaw_rate: 'Rate of nose left/right rotation.',
-  vertical_orientation_zenith: 'Tilt of the rocket axis from vertical (0° = pointing straight up).',
+  vertical_orientation_zenith: 'Elevation of the rocket’s axis above the horizon, as OpenRocket reports it: 90° = pointing straight up, 0° = horizontal (the tilt from vertical is 90° minus this).',
   lateral_orientation_azimuth: 'Compass direction the rocket axis tilts toward.',
   mass: 'Total mass of the rocket, including remaining propellant. Drops as the motor burns.',
   motor_mass: 'Mass of the motors (propellant plus casing).',

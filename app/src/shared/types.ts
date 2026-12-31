@@ -155,6 +155,12 @@ export type MenuAction =
   | 'tab:design' | 'tab:motors' | 'tab:simulate' | 'tab:parts'
   | 'fit' | 'units' | 'theme' | 'delete' | 'rename' | 'duplicate' | 'about'
   | 'cut' | 'copy' | 'paste' | 'selectAll'
+  | 'cad:import' | 'cad:export'
+
+/** A CAD file the user picked to import (STEP / CSV / JSON text). */
+export interface CadFileIn { path: string; name: string; text: string }
+/** One file of a CAD export: text, or bytes for binary STL. */
+export interface CadFileOut { name: string; text?: string; bytes?: Uint8Array }
 
 export interface DocStateReport { docId: string | null; name: string; path: string | null; dirty: boolean }
 
@@ -179,6 +185,12 @@ export interface OprocketApi {
     removeRecent(path: string): Promise<RecentFile[]>
     examples(): Promise<ExampleFile[]>
     reveal(path: string): Promise<void>
+  }
+  cad: {
+    /** Ask for a STEP / parts-table file and return its text. null when cancelled. */
+    pickImport(): Promise<CadFileIn | null>
+    /** One file: Save dialog. Several: pick a folder. Returns the written paths, null when cancelled. */
+    saveFiles(files: CadFileOut[]): Promise<string[] | null>
   }
   /** Write plain text and/or a PNG image (data URL) to the system clipboard. */
   clipboard: { write(c: { text?: string; imageDataUrl?: string }): Promise<void> }
@@ -206,6 +218,8 @@ export const IPC = {
   savePng: 'files:save-png',
   saveText: 'files:save-text',
   clipboardWrite: 'clipboard:write',
+  cadPickImport: 'cad:pick-import',
+  cadSaveFiles: 'cad:save-files',
   recent: 'files:recent',
   addRecent: 'files:add-recent',
   removeRecent: 'files:remove-recent',

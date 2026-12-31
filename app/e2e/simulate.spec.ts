@@ -27,7 +27,7 @@ async function openAndRun(example: string): Promise<void> {
 }
 const clip = (): Promise<string> => app.evaluate(async ({ clipboard }) => await clipboard.readText())
 async function menu(item: string): Promise<void> {
-  await page.getByRole('button', { name: /^Export/ }).click()
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
   await page.locator(`[data-export="${item}"]`).click()
 }
 async function shot(name: string): Promise<void> {

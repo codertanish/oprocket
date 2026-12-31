@@ -1,0 +1,50 @@
+/* CAD export / import dialogs */
+.cad-b { display: grid; gap: 12px; }
+.cad-sec { display: grid; gap: 6px; }
+.cad-sec > h3 { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); }
+.cad-lead { color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.5; }
+.cad-opts { display: grid; gap: 6px; }
+.cad-opt { display: grid; grid-template-columns: 18px 1fr; gap: 2px 10px; align-items: start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; }
+.cad-opt:hover { border-color: var(--line-strong); }
+.cad-opt.on { border-color: var(--accent-line); background: var(--accent-soft); }
+.cad-opt input { margin: 3px 0 0; accent-color: var(--accent); }
+.cad-opt b { font-weight: 600; font-size: var(--fs-md); }
+.cad-opt span { grid-column: 2; color: var(--ink-2); font-size: var(--fs-sm); }
+.cad-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cad-row > label { color: var(--ink-2); font-size: var(--fs-sm); min-width: 84px; }
+.cad-row select, .cad-row input[type=text] { height: 28px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; padding: 0 8px; }
+.cad-row input[type=text] { flex: 1; min-width: 160px; }
+.cad-row select:focus, .cad-row input[type=text]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.cad-check { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-md); cursor: pointer; }
+.cad-check input { margin-top: 3px; accent-color: var(--accent); }
+.cad-check small { display: block; color: var(--ink-2); font-size: var(--fs-sm); }
+.cad-note { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.5; }
+.cad-note svg { flex: none; margin-top: 2px; }
+.cad-warn { display: grid; gap: 4px; padding: 8px 10px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-size: var(--fs-sm); line-height: 1.45; }
+.cad-bad { display: grid; gap: 4px; padding: 8px 10px; border-radius: 8px; background: var(--bad-soft); color: var(--bad); font-size: var(--fs-sm); line-height: 1.45; }
+.cad-facts { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--ink-2); font-size: var(--fs-sm); }
+.cad-facts b { color: var(--ink); font-weight: 600; }
+
+.cad-table-wrap { border: 1px solid var(--line); border-radius: 8px; overflow: auto; max-height: min(44vh, 420px); background: var(--surface); }
+.cad-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.cad-table th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 600; color: var(--ink-2); padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; z-index: 1; }
+.cad-table td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.cad-table tr:last-child td { border-bottom: 0; }
+.cad-table tr.off td { color: var(--ink-2); }
+.cad-table .nm { font-weight: 600; word-break: break-word; max-width: 220px; }
+.cad-table .nm small { display: block; font-weight: 400; color: var(--ink-2); }
+.cad-table .sum { color: var(--ink-2); }
+.cad-table .sum i { display: block; font-style: normal; color: var(--warn); margin-top: 2px; }
+.cad-table select { height: 24px; max-width: 150px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+.cad-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 99px; font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; background: var(--surface-2); color: var(--ink-2); }
+.cad-chip.good { background: var(--good-soft); color: var(--good); }
+.cad-chip.warn { background: var(--warn-soft); color: var(--warn); }
+.cad-chip.bad { background: var(--bad-soft); color: var(--bad); }
+
+.cad-rules summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); color: var(--ink-2); padding: 4px 0; }
+.cad-rules[open] summary { color: var(--ink); }
+.cad-rules .cad-table-wrap { margin-top: 6px; max-height: 260px; }
+.cad-rules code, .cad-lead code, .cad-note code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 0.92em; background: var(--surface-2); padding: 0 4px; border-radius: 4px; }
+.cad-rules-actions { display: flex; gap: 8px; margin-top: 8px; }
+.cad-done { display: grid; gap: 8px; }
+.cad-done ul { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: var(--fs-sm); }

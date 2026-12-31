@@ -28,6 +28,9 @@ export function buildMenu(opts: {
         item('&Save', 'save', 'CmdOrCtrl+S'),
         item('Save &as…', 'saveAs', 'CmdOrCtrl+Shift+S'),
         { type: 'separator' },
+        item('&Import from CAD (STEP, parts table)…', 'cad:import'),
+        item('Export to CA&D (STEP, STL, DXF, SVG, CSV)…', 'cad:export'),
+        { type: 'separator' },
         item('&Close design', 'close', 'CmdOrCtrl+W'),
         ...(mac ? [] : [{ type: 'separator' as const }, { role: 'quit' as const, label: 'E&xit' }])
       ]

@@ -23,7 +23,7 @@ test('window is sandboxed and exposes only the declared API', async () => {
   expect(r.require).toBe('undefined')
   expect(r.process).toBe('undefined')
   expect(r.buffer).toBe('undefined')
-  expect(r.api).toEqual(['clipboard', 'doc', 'engine', 'files', 'onMenu', 'onOpenPath', 'platform', 'setTheme', 'takePendingOpen'])
+  expect(r.api).toEqual(['cad', 'clipboard', 'doc', 'engine', 'files', 'onMenu', 'onOpenPath', 'platform', 'setTheme', 'takePendingOpen'])
 })
 
 test('the content security policy blocks inline script and remote loads', async () => {

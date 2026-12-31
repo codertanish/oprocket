@@ -39,6 +39,10 @@ Components with a material expose a \`material\` enum (options listed by \`oproc
 * Freeform fins: \`oprocket_convert_fin_to_freeform\`, \`oprocket_get_fin_points\`, \`oprocket_set_fin_points\`.
 * Multi-stage: \`oprocket_set_stage_separation\` (when a stage separates) and \`oprocket_set_motor_ignition\` (when a motor lights); \`oprocket_list_flight_configs\` shows both for every flight configuration.
 
+## CAD (Onshape and others)
+* \`oprocket_export_cad\` writes STEP (one named solid per component, millimetres, nose tip at the origin, rocket along +X unless \`axis\` says otherwise), STL, DXF/SVG flat profiles or a CSV parts table.
+* \`oprocket_import_cad\` turns a STEP file or parts table into a new rocket. Parts are recognised by their **names** (\`NC_\` \`BT_\` \`TR_\` \`FIN_\` \`IT_\` \`CR_\` \`BH_\` \`MASS_\` ..., optional \`[key=value]\` hints) and measured from the geometry; unrecognised parts are listed, never dropped silently. Use \`preview_only\` first. Rules: \`oprocket_cad_naming_rules\` / resource \`oprocket://cad-rules\`.
+
 ## Ids
 Tools return a \`rocket_id\` (e.g. \`doc-1\`), component ids (UUIDs; the first 8 characters or a unique component name are accepted) and simulation ids (\`sim-xxxxxxxx\`, or "Simulation 1", or the 1-based number).
 

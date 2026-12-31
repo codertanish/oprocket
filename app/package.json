@@ -20,6 +20,7 @@
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.2",
     "@fontsource/ibm-plex-sans": "^6.0.2",
+    "@oprocket/cad": "file:../packages/cad",
     "@oprocket/engine-client": "file:../packages/engine-client",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

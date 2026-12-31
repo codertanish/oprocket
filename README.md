@@ -16,6 +16,7 @@ OpenRocket core (release-24.12) as a sidecar engine and puts a new UI and an MCP
 | `vendor/openrocket` | OpenRocket source @ `release-24.12` (GPLv3), built by `scripts/build-engine` (git-ignored, re-fetch with the script) |
 | `engine/` | Java sidecar: JSON-RPC bridge over the real OpenRocket core — see `docs/PROTOCOL.md` |
 | `packages/engine-client` | Node client for the sidecar (shared by app, MCP server, tests) |
+| `packages/cad` | CAD interchange (STEP / STL / DXF / SVG export, STEP / parts-table import) shared by app and MCP — see [docs/CAD.md](docs/CAD.md) |
 | `app/` | Electron desktop app (new UI) |
 | `mcp/` | MCP server so AI agents can design/simulate rockets |
 | `verification/` | accuracy test-suite against OpenRocket reference results |
@@ -29,6 +30,12 @@ cd app && npm run runtime && npm run dist   # standalone Windows installer with 
 cd mcp && npm install && npm run build  # MCP server -> see mcp/README.md for Claude Desktop / Claude Code config
 cd verification && npm install && npm test  # accuracy suite -> verification/REPORT.md
 ```
+
+## CAD (Onshape, Fusion, SolidWorks, FreeCAD ...)
+*File ▸ Export to CAD…* writes the design as a STEP file with one named solid per component (hollow tubes, true nose cone profiles, fins with thickness, rings),
+or as STL / DXF / SVG / CSV; *File ▸ Import from CAD…* builds a design from a STEP file (or a parts table) in which you named the parts `NC_…`, `BT_…`, `FIN_…[count=3]` and so on.
+A dialog shows how every part was recognised before anything is created, and unnamed parts are listed, never dropped. The naming rules, the Onshape workflow step by step,
+units, axes and limitations are in **[docs/CAD.md](docs/CAD.md)**. The MCP server has `oprocket_export_cad`, `oprocket_import_cad` and `oprocket_cad_naming_rules`.
 
 ## Download
 Windows installer: see [Releases](../../releases). It is unsigned (SmartScreen will warn; compare the SHA-256 on the release page).

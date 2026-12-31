@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useStore, setTab, undo, redo, saveDoc, closeDoc, setUnits, cycleTheme, setDragMotors, type Tab } from '@/store'
 import { Icon, Logo } from './Icon'
 import { Segmented } from './fields'
+import { openCadExport } from '@/lib/cadUi'
 
 const TABS: { id: Tab; label: string; icon: string; key: string }[] = [
   { id: 'design', label: 'Design', icon: 'design', key: '1' },
@@ -50,6 +51,7 @@ export function TopBar(): ReactNode {
           <>
             <button className="icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!canUndo} onClick={() => void undo()}><Icon name="undo" /></button>
             <button className="icon-btn" title="Redo (Ctrl+Y)" aria-label="Redo" disabled={!canRedo} onClick={() => void redo()}><Icon name="redo" /></button>
+            <button className="icon-btn" title="Export to CAD (STEP, STL, DXF…)" aria-label="Export to CAD" onClick={() => void openCadExport()}><Icon name="download" /></button>
             <span className="vsep" />
           </>
         ) : null}

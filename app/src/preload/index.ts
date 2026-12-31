@@ -36,6 +36,10 @@ const api: OprocketApi = {
     examples: () => ipcRenderer.invoke(IPC.examples),
     reveal: (p) => ipcRenderer.invoke(IPC.reveal, p)
   },
+  cad: {
+    pickImport: () => ipcRenderer.invoke(IPC.cadPickImport),
+    saveFiles: (files) => ipcRenderer.invoke(IPC.cadSaveFiles, files)
+  },
   clipboard: { write: (c) => ipcRenderer.invoke(IPC.clipboardWrite, c) },
   doc: {
     report: (s: DocStateReport) => ipcRenderer.send(IPC.docReport, s),

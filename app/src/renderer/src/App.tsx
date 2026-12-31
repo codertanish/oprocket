@@ -12,9 +12,11 @@ import { EngineError } from './components/EngineGate'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { TooltipHost } from './components/TooltipHost'
 import { ContextMenuHost } from './components/ContextMenu'
+import { openCadExport, openCadImport, useCadUi } from './lib/cadUi'
 
 const MotorsTab = lazy(() => import('./components/MotorsTab').then((m) => ({ default: m.MotorsTab })))
 const BomTab = lazy(() => import('./components/BomTab').then((m) => ({ default: m.BomTab })))
+const CadDialogs = lazy(() => import('./components/CadDialog').then((m) => ({ default: m.CadDialogs })))
 const SimulateTab = lazy(() => import('./components/SimulateTab').then((m) => ({ default: m.SimulateTab })))
 
 function isTyping(el: EventTarget | null): boolean {
@@ -27,6 +29,7 @@ export function App(): ReactNode {
   const doc = useStore((s) => s.doc)
   const tab = useStore((s) => s.tab)
   const opening = useStore((s) => s.opening)
+  const cadOpen = useCadUi((s) => !!s.mode)
 
   useEffect(() => {
     void initApp().then(async () => {
@@ -60,6 +63,8 @@ export function App(): ReactNode {
         case 'paste': if (isTyping(document.activeElement)) document.execCommand('paste'); else if (hasDoc && st.tab === 'design') void pasteClipboard(); break
         case 'selectAll': if (isTyping(document.activeElement)) document.execCommand('selectAll'); else if (hasDoc && st.tab === 'design') selectAll(); break
         case 'rename': if (hasDoc) { setTab('design'); requestRename() } break
+        case 'cad:import': void openCadImport(); break
+        case 'cad:export': void openCadExport(); break
         case 'about': toast('OPRocket – physics by the OpenRocket 24.12 core (GPL-3.0).', 'info', 6000); break
       }
     })
@@ -117,6 +122,7 @@ export function App(): ReactNode {
       <Toasts />
       <TooltipHost />
       <ContextMenuHost />
+      {cadOpen ? <Suspense fallback={null}><CadDialogs /></Suspense> : null}
       <EngineError />
     </div>
   )

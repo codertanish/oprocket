@@ -1,0 +1,23 @@
+{
+  "name": "@oprocket/cad",
+  "version": "1.0.0",
+  "description": "CAD interchange for OPRocket: STEP/STL/DXF/SVG export and STEP/parts-table import (Onshape-friendly naming rules)",
+  "type": "module",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 \"test/*.test.mjs\""
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "src"
+  ]
+}

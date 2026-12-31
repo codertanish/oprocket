@@ -5,6 +5,7 @@ import { GUIDE_MD, SERVER_INSTRUCTIONS } from "./guide.js";
 import { treeText } from "./model.js";
 import { fetchConfigs, fetchRocket, findExample, listExamples, summaryText } from "./rocket.js";
 import { registerAnalysisTools } from "./tools/analysis.js";
+import { CAD_RULES_MD, registerCadTools } from "./tools/cad.js";
 import { registerDesignTools } from "./tools/design.js";
 import { registerFeatureTools } from "./tools/features.js";
 import { makeDefine } from "./tools/define.js";
@@ -23,6 +24,7 @@ export function createServer(host: EngineHost): McpServer {
   registerAnalysisTools(define);
   registerFeatureTools(define);
   registerSimulationTools(define);
+  registerCadTools(define, host);
   registerResources(server, host);
   registerPrompts(server);
   return server;
@@ -38,6 +40,17 @@ function registerResources(server: McpServer, host: EngineHost): void {
       mimeType: "text/markdown",
     },
     async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: GUIDE_MD }] })
+  );
+
+  server.registerResource(
+    "cad-rules",
+    "oprocket://cad-rules",
+    {
+      title: "CAD naming rules",
+      description: "How to name parts in Onshape / other CAD so oprocket_import_cad recognises them (prefixes, hints, units, axis).",
+      mimeType: "text/markdown",
+    },
+    async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: CAD_RULES_MD }] })
   );
 
   server.registerResource(

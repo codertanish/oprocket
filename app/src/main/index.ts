@@ -3,6 +3,7 @@ import { join, extname } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import { EngineManager } from './engine'
 import { addRecent, approve, isApproved, listExamples, pickOpen, pickSave, readRecent, removeRecent, revealFile } from './files'
+import { pickCadImport, saveCadFiles } from './cad'
 import { buildMenu } from './menu'
 import { IPC, type DocStateReport, type MenuAction } from '../shared/types'
 
@@ -203,6 +204,8 @@ function registerIpc(): void {
     writeFileSync(p, t, 'utf8')
     return p
   })
+  handle(IPC.cadPickImport, () => pickCadImport(win))
+  handle(IPC.cadSaveFiles, (files: unknown) => saveCadFiles(win, files))
   handle(IPC.clipboardWrite, async (c: unknown) => {
     const o = (c && typeof c === 'object' ? c : {}) as { text?: unknown; imageDataUrl?: unknown }
     const item: Record<string, string | Blob> = {}
