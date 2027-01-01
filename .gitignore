@@ -17,3 +17,6 @@ verification/reference-harness/.gradle/
 *.out
 app/screenshots/
 app/e2e/_*.spec.ts
+
+# local CAD test files and demo scratch
+demo/_*
