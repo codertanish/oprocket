@@ -1,12 +1,13 @@
 # Visualizer (Simulate → Visualizer)
 
 A 3D replay of a simulated flight: the rocket flies along the trajectory OpenRocket computed, with the attitude OpenRocket
-computed. Nothing is re-simulated in the UI; the tab only draws the flight data the engine already returns
+computed (after a recovery device deploys, OpenRocket stops computing the attitude and OPRocket simulates it; see below). Nothing is re-simulated in the UI; the tab only draws the flight data the engine already returns
 (`sim.results` with `variables`/`maxPoints`, see [PROTOCOL.md](PROTOCOL.md)). No engine change was needed.
 
 Code: `app/src/renderer/src/lib/flightPath.ts` (pure maths, unit-tested), `lib/flightScene.ts` (three.js),
 `components/Visualizer.tsx` (UI), `lib/rocketMeshes.ts` (geometry shared with the Design-tab 3D view),
-`styles/visualizer.css`. Tests: `app/e2e/flightpath.spec.ts` (no Electron) and `app/e2e/visualizer.spec.ts` (Electron).
+`styles/visualizer.css`. Attitude physics: `lib/descentPhysics.ts`, `lib/recoveryDesign.ts`, `lib/mathx.ts`.
+Tests: `app/e2e/descent.spec.ts` and `app/e2e/flightpath.spec.ts` (no Electron) and `app/e2e/visualizer.spec.ts` (Electron).
 
 ## Which OpenRocket channels drive what
 
@@ -52,56 +53,150 @@ stages hang off components) and each stage is drawn by the branch that owns it a
 (`cg_location`) jumps to that of the remaining stage; the jump is removed (`continuousAnchor`) so no stage snaps sideways, and only the real
 CG movement after it is kept. The Stage selector chooses which stage the chase camera follows and the readout reports.
 
-## Attitude after recovery deployment / tumbling (derived, not OpenRocket data)
+## Attitude after recovery deployment / tumbling (simulated by OPRocket, not OpenRocket data)
 
 What OpenRocket does (`BasicEventSimulationEngine`, `BasicLandingStepper`, `BasicTumbleStepper`, both `AbstractEulerStepper`): at the first
 `RECOVERY_DEVICE_DEPLOYMENT` the engine switches to the landing stepper, and a `TUMBLE` switches to the tumble stepper. Both treat the
 rocket as a **point mass**: position and velocity are integrated against the air (`airSpeed = rocketVelocity + windVelocity`), drag is
 `½·ρ·CdA·|v_air|²` opposing it (CdA of the deployed devices, or the broadside planform area when tumbling), plus gravity. The orientation
 quaternion is never touched, and `step()` explicitly sets angle of attack, roll rate, pitch rate and yaw rate to NaN. So from the first
-sample after the event θ and φ stay frozen at their last value and those four channels are empty. Stages that never deploy and never
-tumble keep OpenRocket's attitude to the end. There is no canopy-inflation model: the drag area switches on at the event and the step is
-capped at 0.5 s (`RECOVERY_TIME_STEP`).
+sample after the event θ and φ stay frozen at their last value and those four channels are empty (the centre of pressure becomes 0 and
+the normal-force coefficients empty as well; mass, inertias, CG, air density, the chute drag force and the wind stay valid). OpenRocket
+knows nothing about where a recovery device is attached to the rocket. Stages that never deploy and never tumble keep OpenRocket's
+attitude to the end.
 
-What OPRocket draws instead (`deriveAttitude` in `flightPath.ts`), from the same channels (position-derived ground velocity and
-`wind_velocity` / `wind_direction`), from the first sample whose angle of attack is empty at or after the event:
+What OPRocket does from the first sample whose angle of attack is empty (at or after the event) to the ground: it integrates the rotation
+of the rocket as a **rigid body** (`lib/descentPhysics.ts`, quaternion state, RK4 with a fixed step of 0.01 s, output every 0.02 s,
+deterministic, computed once per flight branch when the simulation is loaded; nothing is integrated per frame). It is started from
+OpenRocket's own last attitude and angular rate. **Position and velocity stay OpenRocket's**; everything before the handoff sample is
+OpenRocket's, untouched. The result is the attitude (drawn), the angle of attack, and the roll / pitch / yaw rates.
 
-* **Under a parachute or streamer (`recovery`)**: the canopy drags the rocket along its velocity relative to the air
-  `v_rel = v_ground − v_wind`, so the nose follows `v_rel` (plus `RECOVERY_SAG` = 0.5 m/s of downward component so that it hangs straight
-  down in still air and nothing is undefined at rest). Drogue then main needs nothing special: the target is continuous.
-* **Tumbling without a chute (`tumble`)**: OpenRocket's tumble drag uses the broadside area, so the body lies across `v_rel`: the nose is
-  taken perpendicular to `v_rel`, as close as possible to the last real horizontal heading. No end-over-end spin is invented.
-* The attitude reaches that target through a critically damped response on the sphere with time constant `DESCENT_TAU` = 1 s (twice
-  OpenRocket's recovery step, the shortest response its data can resolve; there is no inflation time in the source). It starts exactly at
-  OpenRocket's last attitude **and its last angular rate** (limited to 1.5 rad/s), so there is no snap and no kink. The first derived
-  sample *is* OpenRocket's last attitude.
-* Roll is held (no spin is invented). On the ground (`GROUND_HIT`) the attitude is held; nothing is invented after landing.
-* A stage that tumbles and later gets a chute switches from `tumble` to `recovery` at the deployment event, smoothly.
+### Where the rocket hangs: the attachment (`lib/recoveryDesign.ts`)
 
-How it is marked in the UI (the derived part is never presented as OpenRocket output): a note at the top of the readout while the time
-is inside the derived part; the readout rows Vertical orientation (zenith), Tilt from vertical and Lateral orientation (azimuth) get a
-"derived" tag and a tooltip with the method; the slider has a shaded stretch from the first derived sample to the end of the stage's
-data, with a legend under it. Tooltips on the empty rows (angle of attack, roll rate, ...) say that OpenRocket leaves them empty and
-OPRocket does not estimate them. The Stage selector switches the note, tags and shading to that stage's own derivation.
+The design tree is read for every deployed device (matched to the deployment event by its name and the stage its branch carries):
 
-Validation (`e2e/flightpath.spec.ts`; numbers from the example designs flown with a 5 m/s wind, 10 % turbulence):
+* A device mounted in the **nose cone** pulls on the base of the cone (the airframe hangs from the cone): anchor "nose cone".
+* Otherwise the **shock cord** sibling closest to the device, at its mid-point (a body tube can hold several systems): anchor "shock cord".
+* No cord: the device's own mid-point (anchor "device"), with a 0.5 m cord assumed.
+* The distance from the CG along the axis, `z = x_CG − x_attach` (positive toward the nose; the CG and all x are from the nose tip, the CG
+  from OpenRocket's `cg_location` at the handoff) classifies it: **forward** (`z` > 6 % of the airframe length: the nose hangs up toward the
+  canopy, the tail below), **aft** (`z` < −6 %: the nose hangs down) or **mid** (close to the CG: no pendulum torque, the aerodynamics
+  and the swing settle it, usually a horizontal-ish swing or nose-first).
+* The free length to the canopy is the cord length plus the shroud-line length; the cord's material picks the stiffness class
+  (elastic, nylon, stiff such as Kevlar) used for the spring-damper of the cord (12 / 25 / 40 rad/s, damping ratio 0.3 / 0.2 / 0.1).
+  Streamers are attached the same way; only their small drag area (and so the smaller chute force in the model) differs.
+* Drogue then main: each device is a tether from its own deployment time on; the chute force is shared between the active tethers in
+  proportion to their drag areas (Cd·A), so the attitude follows the big canopy once it is out. A device the design does not list (or
+  whose name does not match) is attached forward at 0.25 of the airframe length with a 0.5 m cord; the note says "default".
+* Several stages: each branch uses the airframe extent and devices of the stages it carries at that time (`stageOwners`), so a booster
+  and a sustainer have their own attachments.
 
-* Unit tests (synthetic flights): continuity at the handoff, direction against the relative wind with and without wind, still-air
-  vertical hang, drogue→main, tumble (perpendicular to the relative wind, keeps its heading), tumble→chute, ground hold, no NaN with
-  empty wind channels / duplicate times / zero relative speed / a single sample, and a stage that never deploys is left exactly as
-  OpenRocket reports it.
-* Real flights: derived samples start where OpenRocket's angle of attack goes empty, the first one equals OpenRocket's θ/φ, no step
-  between samples above 25°, and the settled descent under a canopy stays within a few degrees of the relative wind (mean 2.0-3.2°).
-* Predictor check: the same model run over the coast before deployment, started from OpenRocket's real attitude there and compared with
-  OpenRocket's real attitude (the model is only given velocity and wind), beats keeping the attitude frozen in every case; see the test
-  output for the exact figures (mean error 4.5-8.6° on the larger rockets, against 6.6-15.9° for a frozen attitude).
+### The model
+
+Everything is in the frame that follows OpenRocket's CG path. OpenRocket moves the CG with `a_OR = (F_chute + m·g)/m`, so in that frame
+gravity looks like `g_eff = g − a_OR = −F_chute/m = (D/m)·v̂_rel` with `D` = OpenRocket's `drag_force` and `v_rel` = ground velocity minus
+wind (both straight from the data). "Down" is where the canopy pulls against; a hanging rocket is a pendulum in `g_eff` (at steady descent
+`g_eff` = `g`). The body carries `mass` and the transverse / axial inertias (`longitudinal_moment_of_inertia`,
+`rotational_moment_of_inertia`) from OpenRocket's last real sample. State: quaternion (body → world, body z = nose), angular velocity in the
+body frame, and the offset and velocity of the CG relative to its equilibrium under the canopy (the rocket can sway). Euler's equations for
+`Ixx = Iyy` give the rotation; roll about the axis is free (angular momentum about the axis is conserved) except for a small roll
+damping with a time constant of 20 s (assumed).
+
+Forces on the body:
+
+* **Canopy tension(s)**: a spring-damper string of natural length (cord + lines) from the canopy point (`length + |z|` against `g_eff`) to the
+  attachment point on the body axis. The tension acts at the attachment point, which is what gives the pendulum torque (`m·g·z·sin δ`).
+  The stretch is millimetres. The canopy point fades in while `|g_eff| < 2 m/s²` (the canopy is not pulling yet).
+* **Aerodynamic normal force** at the centre of pressure (the last real `cp_location`), `q·A_ref·CN(α)` with `CN = min(CNα·sin α, CN_max)`.
+  `CNα` is the median of `CN/sin α` over OpenRocket's last real small-angle samples (`normal_force_coefficient`), `CN_max` the median `CN`
+  at large angles (the force stops growing when the flow separates). Evaluated at the air velocity of its own point (CG velocity plus
+  `ω × r`), which also gives the aerodynamic angular damping.
+* **Cross-flow drag** of the body: 8 strips along the airframe extent from the design, planform area = reference diameter × length, `Cd`
+  = 1.2, on the velocity normal to the axis at each strip (this is the large-angle drag and the bulk of the rotational damping of a body
+  hanging broadside).
+* **Axial drag** along the axis through the CG (`axial_drag_coefficient`, no torque).
+* **Swing damping**: an assumed fraction (ζ = 0.1 of critical) for the pendulum of cord and canopy losses, on the rotation and on the
+  sway of the CG relative to the canopy (OpenRocket's canopy is a point mass; the canopy's real damping is not in its data).
+* **Tumbling** (no chute): same body, no tether, so it is a free rigid body in the relative wind. A stable rocket weathercocks nose first
+  along the motion, an unstable one settles tail first.
+
+Initial state: the attitude is OpenRocket's (`vertical_orientation_zenith`, `lateral_orientation_azimuth`, and the roll of the drawn
+quaternion at the handoff sample); the transverse angular rate is the finite difference of OpenRocket's own attitude over the last
+≥ 0.15 s before the handoff, the roll rate is OpenRocket's last `roll_rate`. The rate is limited to 20 rad/s (a stage that starts
+flipping right after separation can have OpenRocket's own rates above 50 rad/s; the step size would not resolve that).
+
+Output: attitude quaternion, and for the readouts `vertical_orientation_zenith`, `lateral_orientation_azimuth`, `angle_of_attack` (angle
+between the nose and the air velocity relative to the CG), `roll_rate`, `pitch_rate` (about the normal of the plane of attack, positive
+when the angle of attack grows) and `yaw_rate` (about the perpendicular in that plane). On the ground (`GROUND_HIT`) the attitude is held.
+
+### How it is marked in the UI
+
+The derived part is never presented as OpenRocket output: a note at the top of the readout while the time is inside it, including the
+detected attachment (e.g. "Parachute attached forward (shock cord)"); the readout rows Vertical orientation (zenith), Tilt from vertical,
+Lateral orientation (azimuth), Angle of attack, Roll rate, Pitch rate and Yaw rate get a "derived" tag and a tooltip with the method and
+every assumed attachment (device, side of the CG, distance from the CG, mounted in what, cord length and material); the slider has a
+shaded stretch from the first derived sample to the end of the stage's data, with a legend under it. The Stage selector switches the note,
+tags and shading to that stage's own derivation.
+
+### Approximations (what this is not)
+
+* OpenRocket has no attachment model; the attachment is inferred from where the design puts the device, the nose cone and the shock cord.
+  A cord routed differently from its position in the design tree is not known.
+* The canopy is a point that follows OpenRocket's path and is placed by the direction of the chute force; the canopy's own dynamics
+  (inflation, oscillation, angle of the canopy to the wind) are not modelled, only a fixed damping ratio of the swing (0.1, assumed) and
+  cord stiffness classes (assumed by material). The sway of the CG relative to the canopy is simulated but not drawn (the drawn position
+  is OpenRocket's CG).
+* Aerodynamics of the body: one centre of pressure and one CNα for every angle (frozen from the last real samples, CP fades to "no value"
+  after deployment in OpenRocket), one cross-flow coefficient (1.2) on a planform of diameter × length, fins are only in the CP/CNα and not
+  drawn as separate drag; no Reynolds or Mach dependence; a body drag that OpenRocket's point-mass path does not contain is added on top,
+  so a heavy, long body on a tiny canopy at high speed can hang far from vertical (that is the model, and is how a body with a lot of
+  broadside drag compared with its weight behaves).
+* Mass properties (inertias, CG) are those of the handoff sample (OpenRocket keeps them constant after burnout anyway).
+* The initial angular rate comes from a finite difference of OpenRocket's attitude; the rate OpenRocket itself reports for the same
+  sample agrees with it (see below).
+* There is no wind model of its own: wind and air density are OpenRocket's.
+
+### Validation
+
+Pure-physics unit tests (`e2e/descent.spec.ts`, no Electron, no engine) against analytic cases:
+
+* Pendulum period (attachment 0.3 m ahead of the CG, 1 mm tether, m = 1 kg, I = 0.05 kg·m²): ω = 4.5766 rad/s against
+  `sqrt(m g z/(I + m z²))` = 4.5849 (−0.18 %).
+* Double pendulum (0.5 m string + rigid body): the two coupled modes at 3.3548 and 10.1240 rad/s against 3.3560 and 10.1259 from
+  `det(K − ω²M) = 0` (−0.04 %, −0.02 %).
+* Damped swing (ζ = 0.08 of the mode): log decrement 0.5022 against 0.5043 (−0.4 %), damped period 1.661 against 1.677 s.
+* Energy, damping and aerodynamics off, 0.5 rad swing over 20 s: drift 8.6e-6 J of 0.24 J exchanged (0.0036 %).
+* Angular momentum about the axis conserved while swinging (drift 6e-17 of 6e-3 kg·m²/s); torque-free rigid body over 200 s: world angular
+  momentum and energy conserved to 1.7e-6 relative, quaternion norm 3e-16 from 1, axial rate unchanged.
+* Equilibrium by attachment, still air and a 3 m/s relative crosswind: forward attachment → nose against the relative wind (angle of attack
+  180°, within 0.01° of the line to the canopy); aft attachment → nose along it; attachment at the CG with the CP aft → nose along the
+  motion (weathercocking); CP ahead of the CG with no tether → settles tail first (AoA 180°).
+* Step size 0.001 … 0.02 s: the nose after 10 s differs by under 0.001°.
+
+Track-level tests and real flights (`e2e/flightpath.spec.ts`; the example designs flown through the engine, 5 m/s wind with 10 %
+turbulence unless noted):
+
+* Handoff: the first derived record is OpenRocket's last attitude (to 1e-9); the derived start rate equals the finite difference of
+  OpenRocket's attitude and agrees with OpenRocket's own pitch/yaw rates one sample before (Dual parachute 0.2232 against 0.2238 rad/s,
+  Two stage sustainer 0.5315 / 0.5338, booster 0.2829 / 0.2709, Parallel booster 0.4624 / 0.4260, simple rocket 1.3713 / 1.4585); the
+  nose turns under 1.4° in the first 0.02 s.
+* Attachments on real flights (A simple model rocket, 5 m/s wind / no wind): as designed (cord in the tube, forward), parachute and cord moved
+  into the nose cone (forward, anchor "nose cone"), and moved to the aft end of the tube (aft). Settled hang direction against / along the
+  relative wind: forward 0.3° mean / 3° max (no wind) and 5.3-5.5° / 14-16° (wind), aft 0.8° / 7° and 5.3° / 15°; the tests require the angle
+  of attack at the end to be above 165° (no wind) / 140° (wind) for forward attachments and below 15° / 40° for aft. A streamer instead of the parachute is derived too (it hangs near broadside, as its small drag area lets the body's own
+  aerodynamics compete with the pull). Booster sets that tumble and stages with a drogue then main each get their own attachments
+  (Two stage: drogue aft, main forward).
+* Predictor check: the same model run as a free rocket over the coast before deployment (started 1 s after burnout from OpenRocket's real
+  attitude; it is only given velocity and wind) against OpenRocket's real attitude, excluding the last second before the deployment where
+  the air speed is near zero and OpenRocket's nose flips: mean error 0.75-1.55° (max 2.1-9.6°) over six stages, against 6.8-31° mean for
+  a frozen attitude.
 
 ## Limitations
 
-* After recovery deployment or tumbling the attitude is not OpenRocket's: it is derived by OPRocket (next section), a model, not a
-  simulation result. Angle of attack, roll rate, pitch rate and yaw rate stay empty (OpenRocket leaves them empty; they are not estimated).
-* The derived attitude has no ground truth to compare with: it cannot show a rocket swinging under its canopy, a body that tumbles
-  end over end, or where the shock cord is attached (the nose is drawn along the relative wind, i.e. pointing down under a canopy).
+* After recovery deployment or tumbling the attitude, angle of attack and the three rates are not OpenRocket's (it leaves them empty): they
+  come from OPRocket's own rigid-body model (previous section), marked as derived. The path and velocity are OpenRocket's.
+* That model has no ground truth to compare with: the attachment is inferred from the design, the canopy is a point with an assumed
+  swing damping, the sway of the CG under the canopy is not drawn, and the body aerodynamics is a single-CP / cross-flow approximation.
 * The motor flame is a cone on the rocket axis (side boosters / cluster motors are not drawn off-axis).
 * A rocket is drawn at its true size; far away it is replaced by a marker dot.
 * Series are thinned by the engine to at most 6000 points per branch; between samples position and velocity are linearly interpolated and

@@ -136,14 +136,17 @@ test('single stage: renders, plays, scrubs to the landing, jumps to events, keyb
   // after the parachute deployed OpenRocket stops computing the attitude: OPRocket derives it and says so (note, flagged rows, shaded slider part)
   await expect(page.locator('[data-derived-note]')).toBeVisible()
   await expect(page.locator('[data-derived-note]')).toContainText('OpenRocket no longer outputs')
-  for (const k of ['vertical_orientation_zenith', 'tilt', 'lateral_orientation_azimuth']) {
+  await expect(page.locator('[data-derived-attach]')).toContainText('attached') // which attachment the model detected in the design
+  for (const k of ['vertical_orientation_zenith', 'tilt', 'lateral_orientation_azimuth', 'angle_of_attack', 'roll_rate', 'pitch_rate', 'yaw_rate']) {
     await expect(page.locator(`.viz-readout [data-readout="${k}"]`)).toHaveAttribute('data-derived', 'true')
     await expect(page.locator(`.viz-readout [data-readout="${k}"] .vr-d`)).toHaveText('derived')
     expect(await page.locator(`.viz-readout [data-readout="${k}"]`).getAttribute('data-tip')).toContain('not output by OpenRocket')
   }
   await expect(page.locator('.viz-readout [data-readout="altitude"]')).not.toHaveAttribute('data-derived', 'true')
-  await expect(page.locator('.viz-readout [data-readout="angle_of_attack"]')).not.toHaveAttribute('data-derived', 'true') // empty from OpenRocket, not invented
-  expect(await page.locator('.viz-readout [data-readout="angle_of_attack"]').getAttribute('data-tip')).toContain('does not estimate')
+  expect(await page.locator('.viz-readout [data-readout="angle_of_attack"]').getAttribute('data-tip')).toContain('Derived by OPRocket') // the physics model fills the gap OpenRocket leaves
+  expect(await page.locator('.viz-readout [data-readout="angle_of_attack"]').getAttribute('data-tip')).toMatch(/attached (forward|aft|near)/) // and the tip says which attachment it assumed
+  const aoaText = (await page.locator('.viz-readout [data-readout="angle_of_attack"] .v').innerText()).replace('derived', '')
+  expect(Number.isFinite(parseFloat(aoaText))).toBe(true)
   const band = page.locator('[data-derived-band]')
   await expect(band).toHaveCount(1)
   // the deployment event's own time (a grouped dot lists the time of every member that is not at the dot's time)

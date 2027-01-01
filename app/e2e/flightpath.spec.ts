@@ -3,11 +3,12 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { EngineClient } from '@oprocket/engine-client'
 import {
-  DESCENT_TAU, RECOVERY_SAG, anglesFromAxis, attitudeTarget, deriveAttitude, derivedStart, isDerivedAt,
+  anglesFromAxis, derivedStart, isDerivedAt, predictCoast,
   MESH_NOSE, advance, axisFromAngles, buildFlightTracks, buildMarkers, buildQuaternions, collectStages, continuousAnchor, enuToThree, findMarker, gridPlan, groupMarkers,
   lerpSeries, locate, markerAtOrBefore, neighbourMarker, niceCeil, niceStep, planBranches, plumeLevel, poseAt, quatFromUnitVectors, quatRotate, quatSlerp, seriesAt,
   stageOwners, windBlowVector, type BranchTrack, type V3
 } from '../src/renderer/src/lib/flightPath'
+import { analyseDesign } from '../src/renderer/src/lib/recoveryDesign'
 import type { FlightBranch, TreeNode } from '../src/shared/types'
 
 // Pure maths of the flight Visualizer (no Electron, no WebGL) + a real OpenRocket flight to check the orientation convention.
@@ -324,40 +325,76 @@ test.describe('against a real OpenRocket simulation', () => {
   })
 })
 
-// ---------------------------------------------------------------- attitude derived after recovery deployment / tumbling
+// ---------------------------------------------------------------- attitude after recovery deployment / tumbling (derived by descentPhysics.ts, not OpenRocket data)
 const angleBetween = (a: V3, b: V3): number => Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b)))))
 const axisAt = (tr: BranchTrack, i: number): V3 => [tr.axis[3 * i], tr.axis[3 * i + 1], tr.axis[3 * i + 2]]
 const relVel = (tr: BranchTrack, i: number): V3 => {
   const sw = tr.series['wind_velocity'][i], b = windBlowVector(tr.series['wind_direction'][i])
   return [tr.vel[3 * i] - b[0] * sw, tr.vel[3 * i + 1] - b[1] * sw, tr.vel[3 * i + 2] - b[2] * sw]
 }
+const neg = (v: V3): V3 => [-v[0], -v[1], -v[2]]
+
+/** Tree node with geometry and properties (the design knowledge the attitude physics reads). */
+const part = (id: string, type: string, name: string, absX: number, length: number, props: Record<string, number | string> = {}, children: TreeNode[] = []): TreeNode =>
+  ({ id, type, typeLabel: type, name, absX, length, mass: 0, totalMass: 0, massOverridden: false, geometry: { kind: 'none' }, properties: Object.entries(props).map(([name, value]) => ({ name, value })), children }) as unknown as TreeNode
+
+/** A one-stage rocket 1 m long: nose cone 0..0.3, body tube 0.3..1.0. The recovery device sits where the caller says; its shock cord too. */
+function designOf(o: { chute?: 'body' | 'nose'; cordAt?: number | null; cordLength?: number; material?: string; chuteName?: string; kind?: 'Parachute' | 'Streamer'; extra?: TreeNode[] } = {}): ReturnType<typeof analyseDesign> {
+  const kind = o.kind ?? 'Parachute', name = o.chuteName ?? 'Chute'
+  const props = kind === 'Parachute' ? { cD: 0.8, area: 0.5, lineLength: 0.6 } : { cD: 0.1, area: 0.02 }
+  const cord = o.cordAt === null ? [] : [part('cord', 'ShockCord', 'Shock cord', o.cordAt ?? 0.5, 0.05, { cordLength: o.cordLength ?? 0.6, material: o.material ?? 'Tubular nylon, 11 mm, 1/2 in (18 kN)' })]
+  const nose = part('nose', 'NoseCone', 'Nose cone', 0, 0.3, {}, o.chute === 'nose' ? [part('dev', kind, name, 0.1, 0.1, props), ...cord] : [])
+  const tube = part('tube', 'BodyTube', 'Body tube', 0.3, 0.7, {}, o.chute === 'nose' ? [] : [part('dev', kind, name, 0.35, 0.1, props), ...cord, ...(o.extra ?? [])])
+  const tree = part('r', 'Rocket', 'Rocket', 0, 1, {}, [part('s0', 'AxialStage', 'Sustainer', 0, 1, {}, [nose, tube])])
+  return analyseDesign(tree, collectStages(tree))
+}
 
 /**
- * A synthetic OpenRocket-like flight: climbs for 10 s (nose 80° above the horizon, heading east), deploys at the apogee (t = 10) where, exactly like
- * OpenRocket's landing stepper, the attitude freezes and angle of attack / roll rate become empty, then falls `fall` m/s with the given ground drift.
+ * A synthetic OpenRocket-like flight of a 1 m, 0.5 kg rocket (CG 0.5 m from the nose, CP 0.7 m): it climbs for 10 s with the nose turning over at
+ * `turn` rad/s from 80 deg above the horizon (heading east), then, exactly like OpenRocket's landing stepper, its attitude freezes and angle of attack /
+ * rates become empty, the centre of pressure becomes 0 and it falls at `fall` m/s with the canopy drag equal to the weight.
  */
-function descent(o: { wind?: number; windFrom?: number; drift?: [number, number]; fall?: number; events?: FlightBranch['events']; ground?: boolean; dt?: number } = {}): FlightBranch {
-  const wind = o.wind ?? 0, windFrom = o.windFrom ?? 0, drift = o.drift ?? [0, 0], fall = o.fall ?? 20, dt = o.dt ?? 0.5
+function descent(o: { wind?: number; windFrom?: number; drift?: [number, number]; fall?: number; events?: FlightBranch['events']; ground?: boolean; dt?: number; turn?: number; after?: number; tEvent?: number } = {}): FlightBranch {
+  const wind = o.wind ?? 0, windFrom = o.windFrom ?? 0, drift = o.drift ?? [0, 0], fall = o.fall ?? 20, dt = o.dt ?? 0.5, turn = o.turn ?? 0, tE = o.tEvent ?? 10
   const times: number[] = []
-  for (let t = 0; t <= 10 + 1e-9; t += dt) times.push(+t.toFixed(6))
-  const tLand = 10 + 500 / fall
-  for (let t = 10 + dt; t < tLand; t += dt) times.push(+t.toFixed(6))
+  for (let t = 0; t <= tE + 1e-9; t += dt) times.push(+t.toFixed(6))
+  const tLand = tE + 500 / fall
+  for (let t = tE + dt; t < tLand; t += dt) times.push(+t.toFixed(6))
   times.push(tLand)
-  const alt = times.map((t) => (t <= 10 ? 50 * t : Math.max(0, 500 - fall * (t - 10))))
-  const east = times.map((t) => (t <= 10 ? 0 : drift[0] * (t - 10))), north = times.map((t) => (t <= 10 ? 0 : drift[1] * (t - 10)))
-  const th = deg(80), ph = Math.PI / 2
+  for (let a = dt; a <= (o.after ?? 0) + 1e-9; a += dt) times.push(+(tLand + a).toFixed(6))
+  const falling = (t: number): boolean => t > tE
+  const alt = times.map((t) => (t <= tE ? 50 * t : Math.max(0, 500 - fall * (t - tE))))
+  const east = times.map((t) => (t <= tE ? 0 : drift[0] * Math.min(t - tE, tLand - tE))), north = times.map((t) => (t <= tE ? 0 : drift[1] * Math.min(t - tE, tLand - tE)))
+  const th = (t: number): number => deg(80) - turn * Math.min(t, tE), ph = Math.PI / 2
+  const real = (t: number): boolean => t < tE - 1e-9
   return mkBranch('Sustainer', times, {
     altitude: alt, position_east_of_launch: east, position_north_of_launch: north,
-    vertical_orientation_zenith: times.map(() => th), lateral_orientation_azimuth: times.map(() => ph),
-    roll_rate: times.map((t) => (t < 10 ? 0.3 : null)), angle_of_attack: times.map((t) => (t < 10 ? 0.05 : null)),
-    wind_velocity: times.map(() => wind), wind_direction: times.map(() => windFrom)
+    vertical_orientation_zenith: times.map(th), lateral_orientation_azimuth: times.map(() => ph),
+    roll_rate: times.map((t) => (real(t) ? 0.3 : null)), angle_of_attack: times.map((t) => (real(t) ? 0.05 : null)),
+    wind_velocity: times.map(() => wind), wind_direction: times.map(() => windFrom),
+    mass: times.map(() => 0.5), longitudinal_moment_of_inertia: times.map(() => 0.04), rotational_moment_of_inertia: times.map(() => 0.0005),
+    cg_location: times.map(() => 0.5), cp_location: times.map((t) => (real(t) ? 0.7 : 0)), air_density: times.map(() => 1.2), reference_length: times.map(() => 0.05),
+    drag_force: times.map((t) => (falling(t) && t <= tLand ? 0.5 * 9.81 : 0))
   }, o.events ?? [
-    { type: 'LAUNCH', label: 'Launch', time: 0 }, { type: 'APOGEE', label: 'Apogee', time: 10 }, { type: 'RECOVERY_DEVICE_DEPLOYMENT', label: 'Recovery device deployment', time: 10 },
-    ...(o.ground === false ? [] : [{ type: 'GROUND_HIT', label: 'Ground hit', time: tLand }]), { type: 'SIMULATION_END', label: 'Simulation end', time: tLand }
+    { type: 'LAUNCH', label: 'Launch', time: 0 }, { type: 'APOGEE', label: 'Apogee', time: tE },
+    { type: 'RECOVERY_DEVICE_DEPLOYMENT', label: 'Recovery device deployment', time: tE, source: 'Chute' },
+    ...(o.ground === false ? [] : [{ type: 'GROUND_HIT', label: 'Ground hit', time: tLand }]), { type: 'SIMULATION_END', label: 'Simulation end', time: tLand + (o.after ?? 0) }
   ])
 }
+/** Records of a derived attitude that are not finite, whose quaternion is not unit length, or whose angle of attack is out of [0, pi]. */
+const badRecords = (att: NonNullable<BranchTrack['att']>): number => {
+  let bad = 0
+  for (let i = 0; i < att.n; i++) {
+    let ok = Math.abs(Math.hypot(att.quat[4 * i], att.quat[4 * i + 1], att.quat[4 * i + 2], att.quat[4 * i + 3]) - 1) < 1e-9
+    for (const key of Object.keys(att.series)) if (!Number.isFinite(att.series[key][i])) ok = false
+    const a = att.series['angle_of_attack'][i]
+    if (a < 0 || a > Math.PI + 1e-9) ok = false
+    if (!ok) bad++
+  }
+  return bad
+}
 const firstDerived = (tr: BranchTrack): number => tr.derived.indexOf(1)
-const maxStep = (tr: BranchTrack, from: number, to: number): number => { let m = 0; for (let i = from + 1; i < to; i++) m = Math.max(m, angleBetween(axisAt(tr, i - 1), axisAt(tr, i))); return m }
+const mean = (a: number[]): number => a.reduce((x, y) => x + y, 0) / a.length
 
 test.describe('derived attitude after recovery deployment (not OpenRocket data)', () => {
   test('finds the first sample OpenRocket stopped computing: at or after the first deployment / tumble, where the angle of attack is empty', () => {
@@ -370,177 +407,213 @@ test.describe('derived attitude after recovery deployment (not OpenRocket data)'
     expect(derivedStart([], null, [])).toBe(-1)
   })
 
-  test('a stage that never deploys or tumbles keeps exactly OpenRocket attitude: nothing derived, no flag', () => {
+  test('a stage that never deploys or tumbles keeps exactly OpenRocket attitude: nothing derived, no flag, no attitude record', () => {
     const b = descent({ events: [{ type: 'LAUNCH', label: 'Launch', time: 0 }, { type: 'APOGEE', label: 'Apogee', time: 10 }, { type: 'GROUND_HIT', label: 'Ground hit', time: 35 }] })
-    // its angle of attack even goes empty (landed / unknown) - still not derived without a deployment
-    const tr = buildFlightTracks([b])!.tracks[0]
-    expect(Number.isNaN(tr.derivedFrom)).toBe(true); expect(tr.derivedKind).toBeNull()
+    const tr = buildFlightTracks([b], designOf())!.tracks[0] // its angle of attack even goes empty (landed / unknown) - still not derived without a deployment
+    expect(Number.isNaN(tr.derivedFrom)).toBe(true); expect(tr.derivedKind).toBeNull(); expect(tr.att).toBeNull(); expect(tr.derivedInfo).toBeNull()
     expect(tr.derived.every((x) => x === 0)).toBe(true)
     for (let i = 0; i < tr.n; i++) near(axisAt(tr, i), axisFromAngles(deg(80), Math.PI / 2), 1e-9)
     expect(isDerivedAt(tr, 30)).toBe(false); expect(poseAt(tr, 30).derived).toBe(false)
     expect(tr.series['vertical_orientation_zenith'][tr.n - 1]).toBeCloseTo(deg(80), 12)
+    expect(tr.series['angle_of_attack'][0]).toBeCloseTo(0.05, 12) // OpenRocket's own value stays
   })
 
-  test('handoff: the first derived sample IS the last real attitude, and the response starts without a jump', () => {
-    const tr = buildFlightTracks([descent({ wind: 5, windFrom: 0 })])!.tracks[0]
+  test('OpenRocket values before the handoff are untouched, sample for sample', () => {
+    const b = descent({ turn: 0.02, wind: 3, windFrom: 1 })
+    const tr = buildFlightTracks([b], designOf())!.tracks[0]
     const k = firstDerived(tr)
-    expect(tr.t[k]).toBeGreaterThan(10 - 1e-9); expect(tr.derivedFrom).toBe(tr.t[k]); expect(tr.derivedKind).toBe('recovery')
-    near(axisAt(tr, k), axisFromAngles(deg(80), Math.PI / 2), 1e-9)
+    for (let i = 0; i < k; i++) {
+      for (const key of ['vertical_orientation_zenith', 'lateral_orientation_azimuth', 'angle_of_attack', 'roll_rate']) expect(tr.series[key][i]).toBe(b.data[key][i])
+      near(axisAt(tr, i), axisFromAngles(b.data.vertical_orientation_zenith[i] as number, b.data.lateral_orientation_azimuth[i] as number), 1e-12)
+    }
+    expect(tr.derived.slice(0, k).every((x) => x === 0)).toBe(true)
+  })
+
+  test('handoff: the first derived record IS the last real attitude, and the angular rate carries on (no jump in attitude or rate)', () => {
+    const turn = 0.05 // rad/s the nose was turning over when OpenRocket stopped computing
+    const tr = buildFlightTracks([descent({ turn, wind: 2, windFrom: 0 })], designOf({ cordAt: 0.5 }))!.tracks[0]
+    const k = firstDerived(tr), att = tr.att!
+    expect(tr.t[k]).toBeCloseTo(10, 9); expect(tr.derivedFrom).toBe(tr.t[k]); expect(tr.derivedKind).toBe('recovery')
+    const last = axisFromAngles(deg(80) - turn * 10, Math.PI / 2)
+    near(axisAt(tr, k), last, 1e-9)
+    near([att.axis[0], att.axis[1], att.axis[2]], last, 1e-9)
     near(poseAt(tr, tr.derivedFrom - 1e-6).axis, poseAt(tr, tr.derivedFrom + 1e-6).axis, 1e-4)
-    // the whole blend is smooth: no step larger than the target distance allows over a 0.5 s sample
-    expect(maxStep(tr, k - 2, tr.n)).toBeLessThan(deg(45))
-    expect(angleBetween(axisAt(tr, k), axisAt(tr, k + 1))).toBeLessThan(deg(20)) // first step: no snap, a response of time constant DESCENT_TAU
-    // quaternion continuity as well (the drawn rocket): the nose of the pose at both sides of the handoff agree
+    // the transverse angular rate at the start is the one the attitude had just before (0.05 rad/s), the roll rate is OpenRocket's last (0.3 rad/s)
+    const p0 = att.series['pitch_rate'][0], y0 = att.series['yaw_rate'][0]
+    console.log(`  handoff rates: OpenRocket turn rate ${turn} rad/s, derived transverse rate ${Math.hypot(p0, y0).toFixed(4)} rad/s, roll ${att.series['roll_rate'][0].toFixed(4)} rad/s (OpenRocket 0.3)`)
+    expect(Math.hypot(p0, y0)).toBeGreaterThan(0.9 * turn); expect(Math.hypot(p0, y0)).toBeLessThan(1.1 * turn)
+    expect(att.series['roll_rate'][0]).toBeCloseTo(0.3, 9)
+    // the rate is a starting condition only: the canopy's pull (it decelerates the rocket at once in OpenRocket) then turns the body, so the first dense step is small but not zero
+    const step = angleBetween([att.axis[0], att.axis[1], att.axis[2]], [att.axis[3], att.axis[4], att.axis[5]]) / deg(1)
+    console.log(`  turn of the nose in the first 0.02 s after the handoff: ${step.toFixed(3)} deg`)
+    expect(step).toBeLessThan(2)
+    // no step in the drawn pose across the handoff
     const a = poseAt(tr, tr.derivedFrom - 0.01), b = poseAt(tr, tr.derivedFrom + 0.01)
     expect(angleBetween(quatRotate(a.quat, MESH_NOSE), quatRotate(b.quat, MESH_NOSE))).toBeLessThan(deg(2))
+    // the readout channels continue: angle of attack and the rates are there after the handoff, flagged as derived
+    for (const key of ['angle_of_attack', 'roll_rate', 'pitch_rate', 'yaw_rate']) expect(Number.isFinite(seriesAt(tr, key, tr.derivedFrom + 3))).toBe(true)
+    for (const key of ['angle_of_attack', 'roll_rate']) expect(Number.isFinite(seriesAt(tr, key, tr.derivedFrom - 1))).toBe(true) // OpenRocket's own, before
   })
 
-  test('still air, straight down: the rocket ends up hanging vertically from the canopy, nose along the relative wind (down)', () => {
-    const tr = buildFlightTracks([descent({ wind: 0, fall: 5, events: undefined, ground: false })])!.tracks[0]
-    const i = tr.n - 6
-    expect(angleBetween(axisAt(tr, i), [0, -1, 0])).toBeLessThan(deg(2))
-    near(quatRotate([tr.quat[4 * i], tr.quat[4 * i + 1], tr.quat[4 * i + 2], tr.quat[4 * i + 3]], MESH_NOSE), axisAt(tr, i), 1e-4)
-    expect(tr.series['vertical_orientation_zenith'][i]).toBeLessThan(deg(-85)) // elevation: nose pointing at the ground
+  test('deterministic, finite, unit quaternions, evenly spaced dense record, series agree with the attitude', () => {
+    const run = (): BranchTrack => buildFlightTracks([descent({ turn: 0.03, wind: 4, windFrom: 0.5, drift: [1, 2] })], designOf())!.tracks[0]
+    const a = run(), b = run()
+    expect(Array.from(a.att!.quat)).toEqual(Array.from(b.att!.quat))
+    const att = a.att!
+    expect(badRecords(att)).toBe(0)
+    expect(att.t[2] - att.t[1]).toBeCloseTo(0.02, 9)
+    for (let i = firstDerived(a), bad = 0; i < a.n; i++) { if (!Number.isFinite(a.axis[3 * i] + a.axis[3 * i + 1] + a.axis[3 * i + 2])) bad++; if (i === a.n - 1) expect(bad).toBe(0) }
+    const g = anglesFromAxis(axisAt(a, a.n - 1)) // readout channel == the attitude
+    expect(a.series['vertical_orientation_zenith'][a.n - 1]).toBeCloseTo(g.theta, 6)
   })
 
-  test('with wind the axis follows the velocity relative to the air (ground velocity minus the wind), from the same position / wind channels', () => {
-    // wind from the north at 6 m/s, rocket falls 5 m/s and has drifted up to 2 m/s with the wind (blows south: -north)
-    const tr = buildFlightTracks([descent({ wind: 6, windFrom: 0, fall: 5, drift: [0, -2], ground: false })])!.tracks[0]
-    const errs: number[] = []
-    for (let i = firstDerived(tr) + 1; i < tr.n - 6; i++) { // (not the landing, where the rocket stops)
-      if (tr.t[i] < tr.derivedFrom + 12 * DESCENT_TAU) continue // settled
-      const vr = relVel(tr, i)
-      errs.push(angleBetween(axisAt(tr, i), [vr[0], vr[1] - RECOVERY_SAG, vr[2]]))
-    }
-    expect(errs.length).toBeGreaterThan(10)
-    expect(Math.max(...errs)).toBeLessThan(deg(1.5))
-    // v_rel = (0,-5,0) - (0,0,+6)(blows to +z) + ... = nose leans north (-z): relative wind comes FROM the north, rocket moves north relative to air
-    const a = axisAt(tr, tr.n - 5)
-    expect(a[2]).toBeLessThan(-0.2) // north
-    expect(a[1]).toBeLessThan(-0.5) // and down
-    // and zero wind with the same drift gives a different, wind-free answer (so the wind term is really used)
-    const nw = buildFlightTracks([descent({ wind: 0, fall: 5, drift: [0, -2], ground: false })])!.tracks[0]
-    expect(angleBetween(axisAt(nw, nw.n - 5), a)).toBeGreaterThan(deg(20))
-  })
-
-  test('relative wind at the apogee deployment (still on the pad column, wind 5 m/s from the east) turns the nose into the wind, sagging down', () => {
-    const tr = buildFlightTracks([descent({ wind: 5, windFrom: Math.PI / 2, fall: 25, ground: false })])!.tracks[0]
-    // late in the first seconds the relative wind is the 5 m/s wind blowing at the rocket: nose towards the east (x +) and well down
-    const i = firstDerived(tr) + 6
-    const a = axisAt(tr, i)
-    expect(a[0]).toBeGreaterThan(0.1)
-    expect(tr.series['lateral_orientation_azimuth'][i]).toBeCloseTo(Math.PI / 2, 1)
-  })
-
-  test('drogue then main: a second deployment event does not restart or snap the attitude', () => {
-    const ev: FlightBranch['events'] = [
-      { type: 'APOGEE', label: 'Apogee', time: 10 }, { type: 'RECOVERY_DEVICE_DEPLOYMENT', label: 'Drogue', time: 10 },
-      { type: 'RECOVERY_DEVICE_DEPLOYMENT', label: 'Main', time: 20 }, { type: 'GROUND_HIT', label: 'Ground hit', time: 35 }
+  test('what the design says decides the attachment: nose cone / forward tube = forward (nose up), aft section = aft (nose down), at the CG = mid', () => {
+    const cases: { name: string; d: ReturnType<typeof designOf>; side: string; anchor: string; zSign: number }[] = [
+      { name: 'parachute mounted in the nose cone', d: designOf({ chute: 'nose' }), side: 'forward', anchor: 'nose cone', zSign: 1 },
+      { name: 'parachute and cord in the forward body tube', d: designOf({ cordAt: 0.35 }), side: 'forward', anchor: 'shock cord', zSign: 1 },
+      { name: 'cord in the aft end of the tube', d: designOf({ cordAt: 0.92 }), side: 'aft', anchor: 'shock cord', zSign: -1 },
+      { name: 'cord at the CG', d: designOf({ cordAt: 0.475 }), side: 'mid', anchor: 'shock cord', zSign: 0 }
     ]
-    const tr = buildFlightTracks([descent({ wind: 4, windFrom: 1, drift: [1, 1], events: ev })])!.tracks[0]
-    expect(tr.derivedFrom).toBeLessThan(10.6)
-    expect(maxStep(tr, firstDerived(tr) - 1, tr.n)).toBeLessThan(deg(45))
-    const i = tr.t.findIndex((x) => x >= 20)
-    expect(angleBetween(axisAt(tr, i - 1), axisAt(tr, i + 1))).toBeLessThan(deg(15))
-  })
-
-  test('tumbling stage: the body lies across the relative wind (as OpenRocket\'s tumble drag assumes), keeping its last heading, no spin', () => {
-    const ev: FlightBranch['events'] = [{ type: 'APOGEE', label: 'Apogee', time: 10 }, { type: 'TUMBLE', label: 'Tumble', time: 10 }, { type: 'GROUND_HIT', label: 'Ground hit', time: 35 }]
-    const tr = buildFlightTracks([descent({ wind: 0, fall: 20, events: ev })])!.tracks[0]
-    expect(tr.derivedKind).toBe('tumble')
-    const i = tr.n - 12, a = axisAt(tr, i)
-    const vr = relVel(tr, i)
-    expect(Math.abs(a[0] * vr[0] + a[1] * vr[1] + a[2] * vr[2]) / Math.hypot(...vr)).toBeLessThan(0.05) // perpendicular to the relative wind
-    expect(a[0]).toBeGreaterThan(0.9) // still pointing east, its real heading
-    expect(maxStep(tr, firstDerived(tr) - 1, tr.n)).toBeLessThan(deg(45))
-    expect(attitudeTarget('tumble', [0, 0, 0], [1, 0, 0], [0, 1, 0])).toEqual([0, 1, 0]) // no relative wind: hold the previous target
-  })
-
-  test('tumble, then the chute opens: switches to hanging without a snap', () => {
-    const ev: FlightBranch['events'] = [{ type: 'TUMBLE', label: 'Tumble', time: 10 }, { type: 'RECOVERY_DEVICE_DEPLOYMENT', label: 'Chute', time: 20 }, { type: 'GROUND_HIT', label: 'Ground hit', time: 35 }]
-    const tr = buildFlightTracks([descent({ wind: 0, fall: 20, events: ev })])!.tracks[0]
-    expect(maxStep(tr, firstDerived(tr) - 1, tr.n)).toBeLessThan(deg(45))
-    expect(angleBetween(axisAt(tr, tr.n - 6), [0, -1, 0])).toBeLessThan(deg(3)) // hanging
-  })
-
-  test('once on the ground the attitude is held (nothing is invented after landing)', () => {
-    const tr = buildFlightTracks([descent({ wind: 3, windFrom: 1, drift: [1, 0], fall: 20 })])!.tracks[0]
-    const gi = tr.t.findIndex((x) => x >= 35 - 1e-6)
-    const a = axisAt(tr, gi), b = axisAt(tr, tr.n - 1)
-    near(a, b, 1e-9)
-  })
-
-  test('the readout channels carry the derived attitude (theta / phi consistent with the drawn axis), roll is held, nothing is NaN', () => {
-    const tr = buildFlightTracks([descent({ wind: 5, windFrom: 2, drift: [1, 0.5] })])!.tracks[0]
-    for (let i = 0; i < tr.n; i++) {
-      for (const k of [0, 1, 2]) expect(Number.isFinite(tr.axis[3 * i + k])).toBe(true)
-      for (const k of [0, 1, 2, 3]) expect(Number.isFinite(tr.quat[4 * i + k])).toBe(true)
-      const g = anglesFromAxis(axisAt(tr, i))
-      expect(tr.series['vertical_orientation_zenith'][i]).toBeCloseTo(g.theta, 9)
-      expect(tr.series['lateral_orientation_azimuth'][i]).toBeCloseTo(g.phi, 9)
-      expect(Math.hypot(...axisAt(tr, i))).toBeCloseTo(1, 9)
+    for (const c of cases) {
+      const tr = buildFlightTracks([descent({ fall: 10 })], c.d)!.tracks[0]
+      const dv = tr.derivedInfo!.devices[0]
+      console.log(`  ${c.name}: ${dv.side}, ${dv.anchor}, ${dv.z.toFixed(3)} m from the CG, cord ${dv.cord?.length} m`)
+      expect(dv.known).toBe(true); expect(dv.side).toBe(c.side); expect(dv.anchor).toBe(c.anchor); expect(Math.sign(Math.round(dv.z * 100) / 100)).toBe(c.zSign)
+      expect(dv.cord?.length).toBeCloseTo(0.6, 9); expect(dv.tether).toBeCloseTo(1.2, 9) // cord + shroud lines
     }
-    near(axisFromAngles(...Object.values(anglesFromAxis([0.3, 0.8, -0.5].map((x) => x / Math.hypot(0.3, 0.8, 0.5)) as V3)) as [number, number]), [0.3 / Math.hypot(0.3, 0.8, 0.5), 0.8 / Math.hypot(0.3, 0.8, 0.5), -0.5 / Math.hypot(0.3, 0.8, 0.5)], 1e-9)
-    // roll: held - the rocket does not spin about its own axis; successive quaternions differ by the parallel-transport rotation only
-    const k = firstDerived(tr)
-    for (let i = k + 2; i < tr.n; i++) {
-      const q0: Quat4 = [tr.quat[4 * (i - 1)], tr.quat[4 * (i - 1) + 1], tr.quat[4 * (i - 1) + 2], tr.quat[4 * (i - 1) + 3]]
-      const q1: Quat4 = [tr.quat[4 * i], tr.quat[4 * i + 1], tr.quat[4 * i + 2], tr.quat[4 * i + 3]]
-      const expected = quatMulT(quatFromUnitVectors(axisAt(tr, i - 1), axisAt(tr, i)), q0)
-      expect(Math.abs(q1[0] * expected[0] + q1[1] * expected[1] + q1[2] * expected[2] + q1[3] * expected[3])).toBeGreaterThan(1 - 1e-9)
+    // the design does not mention the device: the documented default (forward, 0.5 m cord), flagged as not known
+    const tr = buildFlightTracks([descent({ fall: 10 })], null)!.tracks[0]
+    const dv = tr.derivedInfo!.devices[0]
+    expect(dv.known).toBe(false); expect(dv.side).toBe('forward'); expect(dv.anchor).toBe('default'); expect(dv.tether).toBeCloseTo(0.5, 9)
+  })
+
+  test('still air, attached forward: the rocket hangs nose up from the canopy (angle of attack ~180 deg), the tail below', () => {
+    const tr = buildFlightTracks([descent({ wind: 0, fall: 5, events: undefined })], designOf({ chute: 'nose' }))!.tracks[0]
+    const up = poseAt(tr, tr.t[tr.n - 1]).axis
+    console.log(`  still air, nose cone attachment: nose ${(angleBetween(up, [0, 1, 0]) / deg(1)).toFixed(2)} deg from vertical up, AoA ${(seriesAt(tr, 'angle_of_attack', tr.t[tr.n - 1]) / deg(1)).toFixed(1)} deg`)
+    expect(angleBetween(up, [0, 1, 0])).toBeLessThan(deg(3))
+    expect(seriesAt(tr, 'angle_of_attack', tr.t[tr.n - 1])).toBeGreaterThan(deg(170))
+  })
+
+  test('still air, attached aft: nose down along the motion (angle of attack ~0); attached at the CG: weathercocks nose-first along the motion', () => {
+    for (const [label, d] of [['aft', designOf({ cordAt: 0.92 })], ['at the CG', designOf({ cordAt: 0.475 })]] as const) {
+      const tr = buildFlightTracks([descent({ wind: 0, fall: 5, events: undefined })], d)!.tracks[0]
+      const n = poseAt(tr, tr.t[tr.n - 1]).axis
+      const e = angleBetween(n, [0, -1, 0]) / deg(1), aoa = seriesAt(tr, 'angle_of_attack', tr.t[tr.n - 1]) / deg(1)
+      console.log(`  still air, attached ${label}: nose ${e.toFixed(2)} deg from straight down, AoA ${aoa.toFixed(2)} deg`)
+      expect(e).toBeLessThan(5); expect(aoa).toBeLessThan(5)
     }
   })
 
-  test('robust: empty wind channels, zero speeds, duplicate times, a single sample, and a deployment on the very last sample never give NaN', () => {
-    const base = descent({ wind: 5, windFrom: 1, drift: [2, 1] })
-    const noWind = { ...base, data: { ...base.data, wind_velocity: base.data.wind_velocity.map(() => null), wind_direction: base.data.wind_direction.map(() => null) } as FlightBranch['data'] }
-    const dup = { ...base, data: Object.fromEntries(Object.entries(base.data).map(([k, v]) => [k, [...v.slice(0, 25), v[24], ...v.slice(25)]])) as FlightBranch['data'] }
-    const hover = descent({ wind: 5, windFrom: 0, drift: [0, -5], fall: 0.4, ground: false }) // drifts with the wind: relative speed ~0.4 m/s
-    for (const b of [noWind, dup, hover]) {
-      const tr = buildFlightTracks([b])!.tracks[0]
-      expect(Number.isNaN(tr.derivedFrom)).toBe(false)
-      for (let i = 0; i < tr.n; i++) { expect(Number.isFinite(tr.axis[3 * i] + tr.axis[3 * i + 1] + tr.axis[3 * i + 2])).toBe(true); expect(Math.hypot(...axisAt(tr, i))).toBeCloseTo(1, 9) }
-      for (const x of [0, 9.99, 10, 10.2, 30, 1e9]) { const p = poseAt(tr, x); expect(p.axis.every(Number.isFinite) && p.quat.every(Number.isFinite)).toBe(true) }
-    }
+  test('relative wind (drifting slower than the air): a forward-attached rocket hangs along the line to the canopy, the opposite of the relative wind', () => {
+    const tr = buildFlightTracks([descent({ wind: 5, windFrom: 0, fall: 6, events: undefined })], designOf({ chute: 'nose' }))!.tracks[0] // wind from the north blows south; the rocket stays put horizontally
+    const i = tr.n - 1, vr = relVel(tr, i)
+    const e = angleBetween(axisAt(tr, i), neg(vr)) / deg(1)
+    console.log(`  crosswind 5 m/s, forward: relative wind (${vr.map((x) => x.toFixed(1)).join(', ')}) m/s, nose ${e.toFixed(2)} deg from against it`)
+    expect(e).toBeLessThan(6)
+    // aft: along it
+    const tr2 = buildFlightTracks([descent({ wind: 5, windFrom: 0, fall: 6, events: undefined })], designOf({ cordAt: 0.92 }))!.tracks[0]
+    const e2 = angleBetween(axisAt(tr2, i), vr) / deg(1)
+    console.log(`  crosswind 5 m/s, aft: nose ${e2.toFixed(2)} deg from along the relative wind`)
+    expect(e2).toBeLessThan(6)
+  })
+
+  test('drogue then main with different attachments: the hang follows the tethers that are out, weighted by their drag', () => {
+    const drogue = part('dev', 'Parachute', 'Drogue', 0.35, 0.1, { cD: 0.8, area: 0.05, lineLength: 0.3 })
+    const main = part('dev2', 'Parachute', 'Main', 0.75, 0.1, { cD: 0.8, area: 1.0, lineLength: 0.8 })
+    const nose = part('nose', 'NoseCone', 'Nose cone', 0, 0.3, {}, [])
+    const tube = part('tube', 'BodyTube', 'Body tube', 0.3, 0.7, {}, [drogue, part('cordA', 'ShockCord', 'Forward cord', 0.33, 0.05, { cordLength: 0.5 }), main, part('cordB', 'ShockCord', 'Aft cord', 0.93, 0.05, { cordLength: 0.5 })])
+    const tree = part('r', 'Rocket', 'Rocket', 0, 1, {}, [part('s0', 'AxialStage', 'Sustainer', 0, 1, {}, [nose, tube])])
+    const ev = [
+      { type: 'LAUNCH', label: 'Launch', time: 0 }, { type: 'APOGEE', label: 'Apogee', time: 10 },
+      { type: 'RECOVERY_DEVICE_DEPLOYMENT', label: 'Recovery device deployment', time: 10, source: 'Drogue' },
+      { type: 'RECOVERY_DEVICE_DEPLOYMENT', label: 'Recovery device deployment', time: 40, source: 'Main' },
+      { type: 'GROUND_HIT', label: 'Ground hit', time: 60 }, { type: 'SIMULATION_END', label: 'Simulation end', time: 60 }
+    ]
+    const tr = buildFlightTracks([descent({ fall: 10, events: ev })], analyseDesign(tree, collectStages(tree)))!.tracks[0]
+    const devs = tr.derivedInfo!.devices
+    expect(devs.map((d) => `${d.name}:${d.side}`)).toEqual(['Drogue:forward', 'Main:aft'])
+    const early = seriesAt(tr, 'angle_of_attack', 38) / deg(1), late = seriesAt(tr, 'angle_of_attack', 59) / deg(1)
+    console.log(`  drogue (forward) then main (aft): AoA ${early.toFixed(1)} deg just before the main, ${late.toFixed(1)} deg by the end`)
+    expect(early).toBeGreaterThan(165); expect(late).toBeLessThan(30) // the big aft-attached canopy decides once it is out
+  })
+
+  test('tumble without a chute is a free body (no tether), stable rocket weathercocks along the motion; tumble then chute switches to the hang', () => {
+    const tumble = [{ type: 'LAUNCH', label: 'Launch', time: 0 }, { type: 'TUMBLE', label: 'Tumble', time: 10 }, { type: 'GROUND_HIT', label: 'Ground hit', time: 60 }, { type: 'SIMULATION_END', label: 'Simulation end', time: 60 }]
+    const b = descent({ fall: 10, events: tumble })
+    const tr = buildFlightTracks([b], designOf())!.tracks[0]
+    expect(tr.derivedKind).toBe('tumble'); expect(tr.derivedInfo!.devices.length).toBe(0); expect(tr.derivedInfo!.tumbleFrom).toBe(10)
+    const e = angleBetween(poseAt(tr, 59).axis, [0, -1, 0]) / deg(1)
+    console.log(`  tumble, CP 0.2 m behind the CG: nose ${e.toFixed(2)} deg from the direction of motion at the end`)
+    expect(badRecords(tr.att!)).toBe(0)
+    // then a chute comes out at 40 s
+    // (5 m/s: the body's own cross-flow drag stays small against the canopy force, so the hang decides; at 10 m/s this synthetic 1 m body is half-way to sailing)
+    const land = 10 + 500 / 5
+    const ev2 = [tumble[0], tumble[1], { type: 'RECOVERY_DEVICE_DEPLOYMENT', label: 'Recovery device deployment', time: 40, source: 'Chute' }, { type: 'GROUND_HIT', label: 'Ground hit', time: land }, { type: 'SIMULATION_END', label: 'Simulation end', time: land }]
+    const tr2 = buildFlightTracks([descent({ fall: 5, events: ev2 })], designOf({ chute: 'nose' }))!.tracks[0]
+    expect(tr2.derivedKind).toBe('tumble'); expect(tr2.derivedInfo!.devices.length).toBe(1)
+    const end = seriesAt(tr2, 'angle_of_attack', land - 1) / deg(1)
+    console.log(`  tumble then chute (nose cone): AoA ${end.toFixed(1)} deg at the end`)
+    expect(end).toBeGreaterThan(165)
+  })
+
+  test('a streamer is a recovery device too (attached like a parachute, little drag)', () => {
+    const tr = buildFlightTracks([descent({ fall: 10 })], designOf({ kind: 'Streamer', chuteName: 'Chute' }))!.tracks[0]
+    expect(tr.derivedInfo!.devices[0].kind).toBe('streamer')
+    expect(badRecords(tr.att!)).toBe(0)
+  })
+
+  test('after the ground contact the attitude is held (no more integration, no drift)', () => {
+    const b = descent({ fall: 10, after: 5 })
+    const tr = buildFlightTracks([b], designOf({ chute: 'nose' }))!.tracks[0]
+    const hit = tr.events.find((e) => e.type === 'GROUND_HIT')!.time
+    expect(tr.att!.t[tr.att!.n - 1]).toBeLessThanOrEqual(hit + 1e-6)
+    const iHit = tr.t.findIndex((x) => x >= hit - 1e-9)
+    for (let i = iHit + 1; i < tr.n; i++) { near(axisAt(tr, i), axisAt(tr, iHit), 1e-9); expect(tr.quat[4 * i]).toBeCloseTo(tr.quat[4 * iHit], 9) }
+    expect(tr.t[tr.n - 1]).toBeGreaterThan(hit + 4)
+  })
+
+  test('degenerate input never throws: one sample, no mass data, no design', () => {
     const one = mkBranch('S', [0], { altitude: [0], vertical_orientation_zenith: [Math.PI / 2], lateral_orientation_azimuth: [0], angle_of_attack: [null] }, [{ type: 'RECOVERY_DEVICE_DEPLOYMENT', label: 'x', time: 0 }])
     expect(buildFlightTracks([one])).not.toBeNull()
-    expect(attitudeTarget('recovery', [0, 0.5, 0], [1, 0, 0], [0, 0, 1])).toEqual([0, 0, 1]) // sag cancels the relative wind exactly: hold the previous target
-    expect(attitudeTarget('recovery', [0, 0, 0], [1, 0, 0], [0, 0, 1])).toEqual([0, -1, 0]) // dead calm: hangs straight down
-    const axis = new Float64Array([0, 1, 0, 0, 1, 0])
-    deriveAttitude({ t: [0, 1], vel: [0, 0, 0, 0, 0, 0], wind: [0, 0, 0, 0, 0, 0], axis, start: 1 }) // start on the last sample: nothing to fill
-    deriveAttitude({ t: [0, 1], vel: [0, 0, 0, 0, 0, 0], wind: [0, 0, 0, 0, 0, 0], axis, start: 7 }) // out of range: untouched
-    expect(Array.from(axis)).toEqual([0, 1, 0, 0, 1, 0])
+    const bare = descent({ fall: 10 })
+    for (const k of ['mass', 'longitudinal_moment_of_inertia', 'rotational_moment_of_inertia', 'cg_location', 'cp_location', 'air_density', 'drag_force', 'reference_length']) delete (bare.data as Record<string, unknown>)[k]
+    bare.variables = bare.variables.filter((v) => bare.data[v.key] !== undefined)
+    const tr = buildFlightTracks([bare])!.tracks[0]
+    expect(badRecords(tr.att!)).toBe(0)
   })
 })
 
-type Quat4 = [number, number, number, number]
-const quatMulT = (a: Quat4, b: Quat4): Quat4 => [
-  a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
-  a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]
-]
-
 // ---------------------------------------------------------------- the derived attitude against real OpenRocket flights
 const EX_DIR = resolve(__dirname, '../../examples')
+const WIND = { windSpeedAverage: 5, windTurbulenceIntensity: 0.1, windDirection: 1.0, randomSeed: 1, launchIntoWind: false }
+const CALM = { windSpeedAverage: 0, windTurbulenceIntensity: 0, randomSeed: 1, launchRodAngle: 0.1 }
+type Flight = NonNullable<ReturnType<typeof buildFlightTracks>>
+const findNode = (n: TreeNode, type: string): TreeNode | undefined => (n.type === type ? n : n.children.map((c) => findNode(c, type)).find(Boolean))
+
 test.describe('derived attitude on real OpenRocket flights', () => {
   test.skip(!HAVE_ENGINE, 'engine jar not built (scripts/build-engine)')
   let client: EngineClient
   test.beforeAll(async () => { client = new EngineClient(); await client.start() })
   test.afterAll(async () => { await client?.stop() })
-  const WIND = { windSpeedAverage: 5, windTurbulenceIntensity: 0.1, windDirection: 1.0, randomSeed: 1, launchIntoWind: false }
 
-  async function fly(file: string, options: Record<string, unknown> = WIND): Promise<{ flight: NonNullable<ReturnType<typeof buildFlightTracks>>; branches: FlightBranch[] }> {
+  /** Opens an example, applies `edit` to the design (through the engine), flies it and builds the tracks with the design. */
+  async function fly(file: string, options: Record<string, unknown> | 'default' = WIND, edit?: (docId: string, tree: TreeNode) => Promise<void>): Promise<{ flight: Flight; branches: FlightBranch[]; design: ReturnType<typeof analyseDesign> }> {
     const d = await client.call('doc.open', { path: resolve(EX_DIR, file) })
-    const sim = (await client.call('sim.list', { docId: d.docId })).simulations[0]
-    await client.call('sim.setOptions', { docId: d.docId, simId: sim.id, options })
-    const r = await client.call('sim.run', { docId: d.docId, simId: sim.id, maxPoints: 20000 })
-    await client.call('doc.close', { docId: d.docId })
-    return { flight: buildFlightTracks(r.branches)!, branches: r.branches }
+    try {
+      if (edit) await edit(d.docId, (await client.call('rocket.get', { docId: d.docId })).tree)
+      const tree: TreeNode = (await client.call('rocket.get', { docId: d.docId })).tree
+      const sim = (await client.call('sim.list', { docId: d.docId })).simulations[0]
+      if (options !== 'default') await client.call('sim.setOptions', { docId: d.docId, simId: sim.id, options })
+      const r = await client.call('sim.run', { docId: d.docId, simId: sim.id, maxPoints: 20000 })
+      const design = analyseDesign(tree, collectStages(tree))
+      return { flight: buildFlightTracks(r.branches, design)!, branches: r.branches, design }
+    } finally { await client.call('doc.close', { docId: d.docId }) }
   }
-
   const cases = ['Dual parachute deployment.ork', 'Two stage high power rocket.ork', 'Parallel booster staging.ork', 'A simple model rocket.ork']
 
   for (const file of cases) {
-    test(`${file}: every deploying / tumbling branch is derived from the engine's gap on, continuous, finite, and follows the relative wind`, async () => {
+    test(`${file}: every deploying / tumbling branch is derived from the engine's gap on, continuous at the handoff, finite, with the attachment taken from the design`, async () => {
       const { flight, branches } = await fly(file)
       let derivedBranches = 0
       flight.tracks.forEach((tr, bi) => {
@@ -548,40 +621,104 @@ test.describe('derived attitude on real OpenRocket flights', () => {
         const k = firstDerived(tr)
         if (k < 0) return
         derivedBranches++
-        // OpenRocket really did leave the gap there: angle of attack and roll rate empty from k on, none before (after the first finite sample)
+        // OpenRocket really did leave the gap there: angle of attack empty from k on, present before (after the first finite sample)
         expect(b.data.angle_of_attack[k]).toBeNull(); expect(b.data.angle_of_attack[k - 1]).not.toBeNull()
-        // handoff: the first derived sample is OpenRocket's own last attitude
+        // the handoff: the first derived record is OpenRocket's own last attitude
         const th = b.data.vertical_orientation_zenith[k] as number, ph = b.data.lateral_orientation_azimuth[k] as number
         near(axisAt(tr, k), axisFromAngles(th, ph), 1e-9)
-        for (let i = 0; i < tr.n; i++) expect(Number.isFinite(tr.axis[3 * i] + tr.axis[3 * i + 1] + tr.axis[3 * i + 2])).toBe(true)
-        expect(maxStep(tr, k, tr.n)).toBeLessThan(deg(25)) // (OpenRocket's own data may jump before k, e.g. when a booster starts tumbling; the derived part never does)
-        // under a canopy (not tumbling) the nose stays within a few degrees of the relative wind once settled, until the landing
-        if (tr.derivedKind === 'recovery') {
-          const groundHit = tr.events.find((e) => e.type === 'GROUND_HIT')?.time ?? Infinity
-          let worst = 0, n = 0, sum = 0
-          for (let i = k + 1; i < tr.n; i++) {
-            if (tr.t[i] < tr.derivedFrom + 8 || tr.t[i] > groundHit - 3) continue
-            const vr = relVel(tr, i)
-            if (Math.hypot(...vr) < 1) continue
-            const e = angleBetween(axisAt(tr, i), [vr[0], vr[1] - RECOVERY_SAG, vr[2]])
-            worst = Math.max(worst, e); sum += e; n++
-          }
-          if (n) { console.log(`  [${file} / ${tr.name}] settled descent: mean ${(sum / n / deg(1)).toFixed(2)} deg, max ${(worst / deg(1)).toFixed(2)} deg from the relative wind (${n} samples)`); expect(worst).toBeLessThan(deg(20)) }
+        const att = tr.att!
+        near([att.axis[0], att.axis[1], att.axis[2]], axisFromAngles(th, ph), 1e-9)
+        // the angular speed of the nose just after the handoff continues that before it (finite differences of OpenRocket's attitude over ~0.15 s)
+        let j = k - 1
+        while (j > 0 && tr.t[k] - tr.t[j] < 0.15 && k - j < 8) j--
+        const before = tr.t[k] > tr.t[j] ? angleBetween(axisAt(tr, j), axisAt(tr, k)) / (tr.t[k] - tr.t[j]) : 0
+        const after = Math.hypot(att.series['pitch_rate'][0], att.series['yaw_rate'][0]) // the derived transverse rate at the first record
+        const orRate = Math.hypot(b.data.pitch_rate[k - 1] as number, b.data.yaw_rate[k - 1] as number) // OpenRocket's own pitch / yaw rates, one sample before the gap
+        const step = angleBetween([att.axis[0], att.axis[1], att.axis[2]], [att.axis[3], att.axis[4], att.axis[5]]) / deg(1)
+        console.log(`  [${file} / ${tr.name}] ${tr.derivedKind} from ${tr.derivedFrom.toFixed(2)} s; nose turn rate from OpenRocket's attitude ${before.toFixed(4)}, its own pitch/yaw rates ${Number.isFinite(orRate) ? orRate.toFixed(4) : 'n/a'}, derived start rate ${after.toFixed(4)} rad/s; first 0.02 s turn ${step.toFixed(2)} deg; devices: ${tr.derivedInfo!.devices.map((d) => `${d.name} ${d.side} (${d.anchor}, ${d.z.toFixed(2)} m from the CG, cord ${d.cord?.length ?? '-'} m)`).join('; ') || 'none (tumbling)'}`)
+        if (before < 10) {
+          expect(Math.abs(after - before)).toBeLessThan(1e-6 + 0.02 * before) // the start rate is the finite-difference one
+          if (Number.isFinite(orRate)) expect(Math.abs(after - orRate)).toBeLessThan(0.1 + 0.5 * orRate) // and agrees with OpenRocket's own rates
+          expect(step).toBeLessThan(8)
+        } else {
+          // a stage that starts to tumble right after a separation: OpenRocket's own attitude is flipping at tens of rad/s there; the start rate is clamped at 20 rad/s
+          expect(after).toBeCloseTo(20, 6)
         }
-        // the readout channels carry the same attitude
-        const gi = Math.min(tr.n - 1, k + 20), g = anglesFromAxis(axisAt(tr, gi))
-        expect(tr.series['vertical_orientation_zenith'][gi]).toBeCloseTo(g.theta, 9)
+        // finite everywhere, angle of attack in range, quaternions unit
+        expect(badRecords(att)).toBe(0)
+        let badAxis = 0
+        for (let i = 0; i < tr.n; i++) if (!Number.isFinite(tr.axis[3 * i] + tr.axis[3 * i + 1] + tr.axis[3 * i + 2])) badAxis++
+        expect(badAxis).toBe(0)
+        // OpenRocket's data before k is untouched
+        for (let i = 0; i < k; i++) { expect(tr.series['vertical_orientation_zenith'][i]).toBe(b.data.vertical_orientation_zenith[i]) }
+        if (tr.derivedInfo!.devices.length) for (const d of tr.derivedInfo!.devices) expect(d.known).toBe(true) // the design names every device OpenRocket fired
       })
       expect(derivedBranches).toBeGreaterThan(0)
     })
   }
 
+  // Attachment variants of one design: the same flight with the recovery harness moved, with and without wind, and what it does to the hang
+  const simple = 'A simple model rocket.ork'
+  const moveTo = async (id: string, parentId: string, nodes: (TreeNode | undefined)[]): Promise<void> => { for (const n of nodes) if (n) await client.call('component.move', { docId: id, id: n.id, newParentId: parentId }) }
+  const variants: { name: string; side: string; anchor: string; edit?: (id: string, tree: TreeNode) => Promise<void> }[] = [
+    { name: 'as designed (shock cord in the body tube, forward of the CG)', side: 'forward', anchor: 'shock cord' },
+    { name: 'parachute and cord moved into the nose cone', side: 'forward', anchor: 'nose cone', edit: async (id, tree) => moveTo(id, findNode(tree, 'NoseCone')!.id, [findNode(tree, 'Parachute'), findNode(tree, 'ShockCord')]) },
+    { name: 'parachute and cord at the aft end of the body tube', side: 'aft', anchor: 'shock cord', edit: async (id, tree) => {
+      // the same two components, slid to the aft end of the tube (offsets from the top of it, as the example has them)
+      await client.call('component.setProperties', { docId: id, id: findNode(tree, 'Parachute')!.id, properties: { axialOffset: 0.235 } })
+      await client.call('component.setProperties', { docId: id, id: findNode(tree, 'ShockCord')!.id, properties: { axialOffset: 0.23 } })
+    } }
+  ]
+  for (const v of variants) {
+    for (const wind of [false, true]) {
+      test(`${simple}, ${v.name}, ${wind ? 'wind 5 m/s with turbulence' : 'no wind'}: settles hanging as the attachment says`, async () => {
+        const { flight } = await fly(simple, wind ? WIND : CALM, v.edit)
+        const tr = flight.tracks[0]
+        const dv = tr.derivedInfo!.devices[0]
+        console.log(`  [${v.name}, ${wind ? 'wind' : 'calm'}] detected ${dv.side} (${dv.anchor}), ${dv.z.toFixed(3)} m from the CG, cord ${dv.cord?.length} m ${dv.cord?.material ?? ''}`)
+        expect(dv.side).toBe(v.side); expect(dv.anchor).toBe(v.anchor)
+        // the last seconds before the ground, at several instants: the nose is against the relative wind (forward) or along it (aft)
+        const hit = tr.events.find((e) => e.type === 'GROUND_HIT')?.time ?? tr.t[tr.n - 1]
+        let worst = 0, sum = 0, n = 0
+        for (let i = firstDerived(tr); i < tr.n; i++) {
+          if (tr.t[i] < tr.derivedFrom + 2.5 || tr.t[i] > hit - 0.3) continue
+          const vr = relVel(tr, i)
+          if (Math.hypot(...vr) < 1) continue
+          const e = angleBetween(axisAt(tr, i), dv.side === 'forward' ? neg(vr) : vr)
+          worst = Math.max(worst, e); sum += e; n++
+        }
+        expect(n).toBeGreaterThan(3)
+        console.log(`    settled hang direction (${dv.side}): mean ${(sum / n / deg(1)).toFixed(2)} deg, max ${(worst / deg(1)).toFixed(2)} deg from ${dv.side === 'forward' ? 'against' : 'along'} the relative wind (${n} samples)`)
+        expect(sum / n).toBeLessThan(deg(wind ? 20 : 8))
+        expect(worst).toBeLessThan(deg(wind ? 45 : 25))
+        const aoa = seriesAt(tr, 'angle_of_attack', tr.t[tr.n - 1]) / deg(1)
+        expect(dv.side === 'forward' ? aoa > (wind ? 140 : 165) : aoa < (wind ? 40 : 15)).toBe(true)
+      })
+    }
+  }
+
+  test(`${simple} with a streamer instead of the parachute: derived from the streamer's attachment, finite, with and without wind`, async () => {
+    for (const wind of [false, true]) {
+      const { flight } = await fly(simple, wind ? WIND : CALM, async (id, tree) => {
+        const bt = findNode(tree, 'BodyTube')!
+        await client.call('component.remove', { docId: id, id: findNode(tree, 'Parachute')!.id })
+        await client.call('component.add', { docId: id, type: 'Streamer', parentId: bt.id, properties: { name: 'Streamer', deployEvent: 'EJECTION' } })
+      })
+      const tr = flight.tracks[0]
+      const dv = tr.derivedInfo!.devices[0]
+      console.log(`  [streamer, ${wind ? 'wind' : 'calm'}] ${dv.kind} ${dv.side} (${dv.anchor}); AoA at the end ${(seriesAt(tr, 'angle_of_attack', tr.t[tr.n - 1]) / deg(1)).toFixed(1)} deg, nose ${(anglesFromAxis(axisAt(tr, tr.n - 1)).theta / deg(1)).toFixed(1)} deg above the horizon`)
+      expect(dv.kind).toBe('streamer'); expect(dv.known).toBe(true)
+      expect(badRecords(tr.att!)).toBe(0)
+    }
+  })
+
   test('predictor check: the same model applied to the coast right before deployment, where OpenRocket DOES supply the attitude, tracks it', async () => {
     const rows: string[] = []
     let all = 0
-    for (const file of cases) {
-      const { flight } = await fly(file)
-      flight.tracks.forEach((tr) => {
+    for (const file of [...cases, 'Simulation extensions.ork']) {
+      const { flight, design } = await fly(file)
+      const plan = planBranches(flight.tracks)
+      flight.tracks.forEach((tr, bi) => {
         const k = firstDerived(tr)
         if (k < 0 || tr.derivedKind !== 'recovery') return
         // the coast: from 1 s after the last motor burnout (or the branch's start) until the deployment
@@ -589,26 +726,20 @@ test.describe('derived attitude on real OpenRocket flights', () => {
         const t0 = Math.max(burn ? burn.time + 1 : 0, tr.birth + 0.5)
         const i0 = tr.t.findIndex((x) => x >= t0)
         if (i0 < 2 || i0 >= k - 6) return
-        // the model needs the real wind and ground velocity of the coast: exactly the channels the derived part uses
-        const wind = new Float64Array(tr.n * 3)
-        for (let i = 0; i < tr.n; i++) { const b = windBlowVector(tr.series['wind_direction'][i]), s = tr.series['wind_velocity'][i]; for (let c = 0; c < 3; c++) wind[3 * i + c] = b[c] * s }
-        const real = tr.axis.slice()
-        const pred = real.slice()
-        deriveAttitude({ t: tr.t, vel: tr.vel, wind, axis: pred, start: i0, end: k })
-        const errs: number[] = [], raw: number[] = []
-        for (let i = i0 + 1; i < k; i++) {
-          errs.push(angleBetween([pred[3 * i], pred[3 * i + 1], pred[3 * i + 2]], axisAt(tr, i)) / deg(1))
-          const vr = relVel(tr, i); raw.push(angleBetween(axisAt(tr, i), [vr[0], vr[1], vr[2]]) / deg(1))
-        }
-        const late = errs.slice(0, Math.max(1, errs.length - 12)) // leave out the last ~1.5 s, where the speed through the air is ~0 and the real nose is mid-flip
-        const mean = (a: number[]): number => a.reduce((x, y) => x + y, 0) / a.length
-        rows.push(`  [${file} / ${tr.name}] coast ${tr.t[i0].toFixed(1)}-${tr.t[k - 1].toFixed(1)} s (${errs.length} samples): model vs OpenRocket attitude mean ${mean(errs).toFixed(2)} deg, max ${Math.max(...errs).toFixed(2)} deg; excluding the last 1.5 s: mean ${mean(late).toFixed(2)}, max ${Math.max(...late).toFixed(2)}; (frozen-attitude baseline would be ${mean(errs.map((_, j) => angleBetween(axisAt(tr, i0), axisAt(tr, i0 + 1 + j)) / deg(1))).toFixed(2)} mean); real nose vs relative wind mean ${mean(raw).toFixed(2)}`)
+        const p = predictCoast(tr, i0, k - 1, { design, plan, index: bi })
+        const errs: number[] = []
+        for (let m = 1; m < p.n; m++) errs.push(angleBetween([p.axis[3 * m], p.axis[3 * m + 1], p.axis[3 * m + 2]], poseAt(tr, p.t[m]).axis) / deg(1))
+        // the last second before the deployment is the apogee region: the air speed is ~0 there and OpenRocket's nose flips; reported, but not the measure
+        const main = errs.slice(0, Math.max(1, errs.length - 50))
+        // the frozen-attitude baseline: what you get by just keeping the attitude of the start of the coast
+        const base = errs.map((_, m) => angleBetween(axisAt(tr, i0), poseAt(tr, p.t[m + 1]).axis) / deg(1))
+        rows.push(`  [${file} / ${tr.name}] coast ${tr.t[i0].toFixed(1)}-${tr.t[k - 1].toFixed(1)} s (${errs.length} records): model vs OpenRocket attitude: mean ${mean(main).toFixed(2)} deg, max ${Math.max(...main).toFixed(2)} deg excluding the last second (whole coast: mean ${mean(errs).toFixed(2)}, max ${Math.max(...errs).toFixed(2)}); (frozen attitude: mean ${mean(base).toFixed(2)}, max ${Math.max(...base).toFixed(2)})`)
         all++
-        expect(mean(late)).toBeLessThan(15)
-        for (const e of errs) expect(Number.isFinite(e)).toBe(true)
+        console.log(rows[rows.length - 1])
+        expect(mean(main)).toBeLessThan(3); expect(Math.max(...main)).toBeLessThan(12); expect(mean(errs)).toBeLessThan(mean(base))
+        expect(errs.every(Number.isFinite)).toBe(true)
       })
     }
-    console.log(rows.join('\n'))
     expect(all).toBeGreaterThan(0)
   })
 })

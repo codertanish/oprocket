@@ -10,6 +10,7 @@ import {
   VIZ_VARIABLES, SPEEDS, advance, buildFlightTracks, clampTime, collectStages, gridPlan, isDerivedAt, markerAtOrBefore, groupMarkers, neighbourMarker, planBranches, seriesAt, stageIndexOfComponents,
   stepSize, type BranchTrack, type FlightTracks
 } from '@/lib/flightPath'
+import { analyseDesign, type DesignInfo } from '@/lib/recoveryDesign'
 import { FlightView, type CameraMode, type ViewOptions } from '@/lib/flightScene'
 import { Icon } from './Icon'
 
@@ -21,8 +22,12 @@ function loadFlight(simId: string, r: SimResults): Promise<FlightTracks | null> 
   let p = cache.get(r)
   if (!p) {
     const docId = useStore.getState().doc?.docId
-    const own = (): FlightTracks | null => buildFlightTracks(r.branches)
-    p = (docId ? rpc<SimResults>('sim.results', { docId, simId, maxPoints: 6000, variables: VIZ_VARIABLES }).then((res) => buildFlightTracks(res.branches) ?? own()) : Promise.resolve(own()))
+    // The design tells the attitude model where each recovery device attaches (OpenRocket itself does not model that).
+    const tree = useStore.getState().rocket?.tree
+    let design: DesignInfo | null = null
+    try { design = tree ? analyseDesign(tree, collectStages(tree)) : null } catch { design = null }
+    const own = (): FlightTracks | null => buildFlightTracks(r.branches, design)
+    p = (docId ? rpc<SimResults>('sim.results', { docId, simId, maxPoints: 6000, variables: VIZ_VARIABLES }).then((res) => buildFlightTracks(res.branches, design) ?? own()) : Promise.resolve(own()))
       .catch(() => own())
     cache.set(r, p)
   }
@@ -68,19 +73,32 @@ const ROW_TIP: Record<string, string> = {
   lateral_distance: 'Horizontal distance from the launch pad (downrange).'
 }
 
-/** Readout rows whose value comes from OPRocket's derived attitude (not OpenRocket) while the attitude is derived. */
-const DERIVED_ROWS = new Set(['vertical_orientation_zenith', 'tilt', 'lateral_orientation_azimuth'])
-/** Rows OpenRocket leaves empty once it stops computing the attitude. */
-const EMPTY_ROWS = new Set(['angle_of_attack', 'roll_rate', 'pitch_rate', 'yaw_rate'])
+/** Readout rows whose value comes from OPRocket's own attitude simulation (not OpenRocket) while the attitude is derived. */
+const DERIVED_ROWS = new Set(['vertical_orientation_zenith', 'tilt', 'lateral_orientation_azimuth', 'angle_of_attack', 'roll_rate', 'pitch_rate', 'yaw_rate'])
+const SIDE_WORD = { forward: 'forward of the CG (nose up)', aft: 'aft of the CG (nose down)', mid: 'near the CG (settles by physics)' } as const
 const DERIVED_WHY = {
-  recovery: 'After a recovery device deploys OpenRocket treats the rocket as a point mass and stops computing its attitude. OPRocket derives it here: the nose follows the velocity relative to the air (ground velocity minus wind), eased in from the last OpenRocket attitude over about a second. Roll is held.',
-  tumble: 'When the rocket tumbles OpenRocket treats it as a point mass and stops computing its attitude. OPRocket derives it here: the body lies across the velocity relative to the air, as OpenRocket’s tumble drag assumes, eased in from the last OpenRocket attitude over about a second. Roll is held.'
+  recovery: 'After a recovery device deploys OpenRocket treats the rocket as a point mass and stops computing its attitude (angle of attack and the rates are left empty). OPRocket simulates it here: a rigid body hanging from the device on its shock cord, driven by the tension OpenRocket’s own trajectory implies, aerodynamic force on the body, damping and gravity. The path and velocity stay OpenRocket’s.',
+  tumble: 'When the rocket tumbles OpenRocket treats it as a point mass and stops computing its attitude (angle of attack and the rates are left empty). OPRocket simulates it here: a free rigid body in the relative wind with aerodynamic force and damping, started from the last OpenRocket attitude and rates. The path and velocity stay OpenRocket’s.'
 } as const
+
+/** What the attitude model assumed: which device, where it attaches, the cord. */
+function attachmentText(tr: BranchTrack): string {
+  const info = tr.derivedInfo
+  if (!info) return ''
+  const parts = info.devices.map((d) => {
+    const where = d.known ? `${d.anchor} in ${d.mountedIn}` : 'default (the design does not say)'
+    const cord = d.cord ? `, cord ${nf(d.cord.length, 2)} m${d.cord.material ? ' ' + d.cord.material.toLowerCase() : ''}` : ', no shock cord (0.5 m assumed)'
+    return `${d.name}: attached ${SIDE_WORD[d.side]}, ${nf(Math.abs(d.z), 2)} m ${d.z >= 0 ? 'ahead of' : 'behind'} the CG, ${where}${cord}`
+  })
+  if (info.tumbleFrom != null) parts.unshift(`Tumbling from ${nf(info.tumbleFrom, 2)} s (free body, no tether)`)
+  return parts.join('\n')
+}
 
 function Readout({ tr, t, units }: { tr: BranchTrack; t: number; units: 'metric' | 'imperial' }): ReactNode {
   const tt = Math.min(t, tr.t[tr.n - 1])
   const derived = isDerivedAt(tr, tt)
   const why = DERIVED_WHY[tr.derivedKind ?? 'recovery']
+  const att = attachmentText(tr)
   return (
     <div className="viz-rows">
       {READOUT.map((g) => {
@@ -97,7 +115,7 @@ function Readout({ tr, t, units }: { tr: BranchTrack; t: number; units: 'metric'
               const dec = r.dec ?? c.dec
               const id = r.derived ?? r.key
               const isModel = derived && DERIVED_ROWS.has(id)
-              const tip = isModel ? `Derived by OPRocket, not output by OpenRocket. ${why}` : derived && EMPTY_ROWS.has(id) ? `${varTip(r.key)}\nOpenRocket leaves this empty after ${tr.derivedKind === 'tumble' ? 'tumbling begins' : 'recovery deployment'}; OPRocket does not estimate it.` : ROW_TIP[id] ?? varTip(r.key)
+              const tip = isModel ? `${ROW_TIP[id] ?? varTip(r.key)}\nDerived by OPRocket’s attitude simulation, not output by OpenRocket. ${why}${att ? '\n' + att : ''}` : ROW_TIP[id] ?? varTip(r.key)
               return (
                 <div key={id} className={'vr' + (isModel ? ' derived' : '')} data-readout={id} data-derived={isModel ? 'true' : undefined} data-tip={tip} data-tip-title={isModel ? `${r.label} (derived)` : r.label} tabIndex={0}>
                   <span className="k">{r.label}</span>
@@ -292,8 +310,9 @@ function FlightStage({ simId, simName, flight }: StageProps): ReactNode {
         <aside className="viz-readout" aria-label="Flight readout">
           <div className="vr-head"><b>{simName}</b><span className="tnum" data-readout-time>{nf(time, 2)} s</span></div>
           {derivedNow ? (
-            <p className="viz-derived-note" role="note" data-derived-note data-tip={DERIVED_WHY[track.derivedKind ?? 'recovery']} data-tip-title="Attitude derived by OPRocket">
-              <b>Derived attitude.</b> From here OpenRocket no longer outputs the rocket’s orientation; OPRocket derives it from the flight physics.
+            <p className="viz-derived-note" role="note" data-derived-note data-tip={DERIVED_WHY[track.derivedKind ?? 'recovery'] + (attachmentText(track) ? '\n' + attachmentText(track) : '')} data-tip-title="Attitude derived by OPRocket">
+              <b>Derived attitude.</b> From here OpenRocket no longer outputs the rocket’s orientation; OPRocket simulates it as a rigid body under the recovery device (path and velocity remain OpenRocket’s).
+              {track.derivedInfo && track.derivedInfo.devices.length ? <span className="viz-derived-att" data-derived-attach>{' '}{track.derivedInfo.devices.map((d) => `${d.name} attached ${d.side === 'forward' ? 'forward' : d.side === 'aft' ? 'aft' : 'near the CG'}${d.known ? ` (${d.anchor})` : ' (default)'}`).join('; ')}.</span> : track.derivedInfo && track.derivedInfo.tumbleFrom != null ? <span className="viz-derived-att" data-derived-attach> Tumbling as a free body.</span> : null}
             </p>
           ) : null}
           <Readout tr={track} t={time} units={units} />
@@ -338,7 +357,7 @@ function FlightStage({ simId, simName, flight }: StageProps): ReactNode {
       </div>
       <p className="viz-phase small muted" aria-live="off">
         {phase ? <>Last event: <b>{eventLabel(phase.type, phase.label)}</b> at <span className="tnum">{nf(phase.time, 2)} s</span></> : 'On the launch pad'}
-        {hasDerived ? <span className="viz-derived-key" data-tip={DERIVED_WHY[track.derivedKind ?? 'recovery']} data-tip-title="Attitude derived by OPRocket" tabIndex={0}> · <i aria-hidden="true" />Shaded: attitude derived by OPRocket from {nf(track.derivedFrom, 2)} s, not output by OpenRocket</span> : null}
+        {hasDerived ? <span className="viz-derived-key" data-tip={DERIVED_WHY[track.derivedKind ?? 'recovery'] + (attachmentText(track) ? '\n' + attachmentText(track) : '')} data-tip-title="Attitude derived by OPRocket" tabIndex={0}> · <i aria-hidden="true" />Shaded: attitude derived by OPRocket from {nf(track.derivedFrom, 2)} s, not output by OpenRocket</span> : null}
         <span className="viz-keys"> · Space play/pause · ←/→ step (Shift = 1 s) · Home/End · [ / ] previous/next event</span>
       </p>
     </div>

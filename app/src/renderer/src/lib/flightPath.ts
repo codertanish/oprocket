@@ -14,71 +14,14 @@
 // three.js is y-up, so everything drawn uses (x, y, z) = (East, Up, −North) - a proper rotation of OpenRocket's frame, so handedness and
 // rotation senses are unchanged.
 import type { FlightBranch, FlightEvent, TreeNode } from '@shared/types'
+import { HANG_ZETA, ROLL_TAU, CORD_CLASSES, runDescent, type DeployedTether, type DescentInput, type PhaseChange } from './descentPhysics'
+import { DEFAULT_CORD_LENGTH, attachSide, type AttachSide, type DesignInfo, type DeviceSpec } from './recoveryDesign'
 
-export type V3 = [number, number, number]
-/** Quaternion as [x, y, z, w]. */
-export type Quat = [number, number, number, number]
-
-// ------------------------------------------------------------------ small vector / quaternion helpers
-/** OpenRocket (East, North, Up) -> three.js (x, y, z). */
-export const enuToThree = (e: number, n: number, u: number): V3 => [e, u, -n]
-/** Unit vector of the rocket's nose from OpenRocket's elevation (theta) and compass bearing (phi), in three.js coordinates. */
-export function axisFromAngles(theta: number, phi: number): V3 {
-  const c = Math.cos(theta)
-  return enuToThree(c * Math.sin(phi), c * Math.cos(phi), Math.sin(theta))
-}
-const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-const len3 = (a: V3): number => Math.hypot(a[0], a[1], a[2])
-export function normalize3(a: V3, fb: V3 = [0, 1, 0]): V3 { const l = len3(a); return l > 1e-12 ? [a[0] / l, a[1] / l, a[2] / l] : fb }
-
-export const QIDENT: Quat = [0, 0, 0, 1]
-export function quatNormalize(q: Quat): Quat {
-  const l = Math.hypot(q[0], q[1], q[2], q[3])
-  return l > 1e-12 ? [q[0] / l, q[1] / l, q[2] / l, q[3] / l] : [0, 0, 0, 1]
-}
-/** Hamilton product a*b (apply b first, then a). */
-export function quatMul(a: Quat, b: Quat): Quat {
-  return [
-    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
-    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
-    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
-    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]
-  ]
-}
-export function quatAxisAngle(axis: V3, angle: number): Quat {
-  const a = normalize3(axis), s = Math.sin(angle / 2)
-  return [a[0] * s, a[1] * s, a[2] * s, Math.cos(angle / 2)]
-}
-/** Shortest rotation that takes unit vector a onto unit vector b. */
-export function quatFromUnitVectors(a: V3, b: V3): Quat {
-  const d = dot(a, b)
-  if (d > 1 - 1e-12) return [0, 0, 0, 1]
-  if (d < -1 + 1e-12) {
-    // opposite: any axis perpendicular to a
-    let p = cross(a, [1, 0, 0])
-    if (len3(p) < 1e-6) p = cross(a, [0, 1, 0])
-    return quatAxisAngle(p, Math.PI)
-  }
-  const c = cross(a, b)
-  return quatNormalize([c[0], c[1], c[2], 1 + d])
-}
-export function quatRotate(q: Quat, v: V3): V3 {
-  const u: V3 = [q[0], q[1], q[2]]
-  const uv = cross(u, v), uuv = cross(u, uv)
-  return [v[0] + 2 * (q[3] * uv[0] + uuv[0]), v[1] + 2 * (q[3] * uv[1] + uuv[1]), v[2] + 2 * (q[3] * uv[2] + uuv[2])]
-}
-export function quatSlerp(a: Quat, b: Quat, t: number): Quat {
-  let bx = b[0], by = b[1], bz = b[2], bw = b[3]
-  let c = a[0] * bx + a[1] * by + a[2] * bz + a[3] * bw
-  if (c < 0) { c = -c; bx = -bx; by = -by; bz = -bz; bw = -bw }
-  let s0: number, s1: number
-  if (c > 0.9995) { s0 = 1 - t; s1 = t } else {
-    const th = Math.acos(c), sn = Math.sin(th)
-    s0 = Math.sin((1 - t) * th) / sn; s1 = Math.sin(t * th) / sn
-  }
-  return quatNormalize([a[0] * s0 + bx * s1, a[1] * s0 + by * s1, a[2] * s0 + bz * s1, a[3] * s0 + bw * s1])
-}
+import {
+  axisFromAngles, cross, dot, enuToThree, len3, normalize3, QIDENT, quatAxisAngle, quatFromUnitVectors, quatMul, quatNormalize, quatRotate, quatSlerp, type Quat, type V3
+} from './mathx'
+export { axisFromAngles, enuToThree, normalize3, quatAxisAngle, quatFromUnitVectors, quatMul, quatNormalize, quatRotate, quatSlerp, QIDENT }
+export type { Quat, V3 }
 
 // ------------------------------------------------------------------ attitude
 /** The rocket drawing (scene3d) has its nose at local x = 0 and the tail towards +x: the nose points along local -x. */
@@ -121,127 +64,11 @@ export const finiteOr = (v: unknown, fb: number): number => (typeof v === 'numbe
  * air (airSpeed = rocketVelocity + windVelocity, drag opposing it, plus gravity), never touches the orientation quaternion, and sets
  * angle of attack, roll rate, pitch rate and yaw rate to NaN. Hence theta / phi stay frozen at their last value and the other channels are empty.
  *
- * To still show something sensible, OPRocket derives an attitude from the same physics, and marks it as derived everywhere it is shown:
- *  * 'recovery' - the rocket hangs from the canopy, which drags it along the velocity relative to the air: the nose lies along
- *     v_rel = (ground velocity) - (wind velocity)   (plus a tiny bit of gravity so that it hangs straight down in still air, see RECOVERY_SAG).
- *  * 'tumble'   - OpenRocket's tumble drag uses the broadside planform area, i.e. on average the body lies across the airflow: the nose is
- *     taken perpendicular to v_rel, as close as possible to the last real heading.
- * The attitude follows that target through a critically damped response on the sphere (time constant DESCENT_TAU) that starts from the last real attitude
- * *and its last real angular rate*, so nothing snaps. Roll is held (no spin is invented). Once the rocket is on the ground it stays as it is.
+ * From that sample on OPRocket integrates the rotation itself (descentPhysics.ts: rigid body, RK4) from OpenRocket's last attitude and
+ * angular rate, with the centre-of-gravity path, the air and the chute force taken from OpenRocket's own channels, and with the
+ * recovery device attached where the design attaches it (recoveryDesign.ts). Everything from that sample on is marked as derived.
  */
 export type AttitudeMode = 'recovery' | 'tumble'
-
-/** Time constant (s) of the blend from the last real attitude into the derived one. OpenRocket has no canopy-inflation transient (the drag
- * area simply switches on at the deployment event and the integration step is capped at RECOVERY_TIME_STEP = 0.5 s), so this is twice that
- * step: the shortest response the recovery data can resolve. */
-export const DESCENT_TAU = 1.0
-/** Gravity pulls a hanging body down: relative speed (m/s) added downwards to the relative wind before taking its direction. */
-export const RECOVERY_SAG = 0.5
-/** Below this relative speed (m/s) the direction of the relative wind is meaningless; the target is held. */
-const MIN_REL_SPEED = 0.05
-/** Largest angular rate (rad/s) taken over from OpenRocket's last real attitude. */
-const MAX_HANDOFF_RATE = 1.5
-const MAX_SUBSTEP = 0.05
-
-export interface DeriveInput {
-  t: ArrayLike<number>
-  /** Ground velocity (m/s), three.js coordinates, 3 per sample. */
-  vel: ArrayLike<number>
-  /** Velocity (m/s) the wind blows with, three.js coordinates, 3 per sample (`windBlowVector` times the wind speed). */
-  wind: ArrayLike<number>
-  /** Nose unit vectors, 3 per sample (three.js coordinates). Samples up to `start` are OpenRocket's and are not modified. */
-  axis: Float64Array
-  /** First derived sample: sample `start` keeps its (real) attitude and seeds the response; derived values replace `start + 1 ...`. */
-  start: number
-  /** Samples are overwritten up to (excluding) `end`; default: the whole branch. */
-  end?: number
-  /** What to assume at each sample (default 'recovery'). */
-  modeAt?: (i: number) => AttitudeMode
-  /** From this sample on the rocket lies on the ground and its attitude is held. */
-  ground?: number
-  tau?: number
-}
-
-const v3at = (a: ArrayLike<number>, i: number): V3 => [finiteOr(a[3 * i], 0), finiteOr(a[3 * i + 1], 0), finiteOr(a[3 * i + 2], 0)]
-
-/** Where the nose is pulled to, given the velocity relative to the air; `prev` is the previous target and the fallback when the direction is undefined. */
-export function attitudeTarget(mode: AttitudeMode, vRel: V3, ref: V3, prev: V3): V3 {
-  if (mode === 'recovery') {
-    const h: V3 = [vRel[0], vRel[1] - RECOVERY_SAG, vRel[2]]
-    return len3(h) > MIN_REL_SPEED ? normalize3(h) : prev
-  }
-  if (len3(vRel) <= MIN_REL_SPEED) return prev
-  const vh = normalize3(vRel)
-  // keep as much as possible of the last real horizontal heading (else up, east, north: the first that is not along the airflow)
-  for (const r of [ref, [0, 1, 0] as V3, [1, 0, 0] as V3, [0, 0, 1] as V3]) {
-    const p: V3 = [r[0] - dot(r, vh) * vh[0], r[1] - dot(r, vh) * vh[1], r[2] - dot(r, vh) * vh[2]]
-    if (len3(p) > 0.2) return normalize3(p)
-  }
-  return prev
-}
-
-/** Fills `axis` from sample `start + 1` on with the derived attitude (in place; returns it). Never produces NaN. */
-export function deriveAttitude(inp: DeriveInput): Float64Array {
-  const { t, vel, wind, axis, start } = inp
-  const n = t.length, end = Math.min(inp.end ?? n, n)
-  const tau = inp.tau ?? DESCENT_TAU, w0 = 1 / tau
-  const modeAt = inp.modeAt ?? ((): AttitudeMode => 'recovery')
-  if (start < 0 || start >= n) return axis
-  const ax = (i: number): V3 => normalize3([axis[3 * i], axis[3 * i + 1], axis[3 * i + 2]])
-  let d = ax(start)
-  // angular rate of the last real attitude (tangent vector, rad/s), limited
-  let w: V3 = [0, 0, 0]
-  if (start >= 1) {
-    const dt = t[start] - t[start - 1]
-    if (dt > 1e-6) {
-      const a = ax(start - 1)
-      w = [(d[0] - a[0]) / dt, (d[1] - a[1]) / dt, (d[2] - a[2]) / dt]
-      w = [w[0] - dot(w, d) * d[0], w[1] - dot(w, d) * d[1], w[2] - dot(w, d) * d[2]]
-      const l = len3(w)
-      if (l > MAX_HANDOFF_RATE) w = [(w[0] * MAX_HANDOFF_RATE) / l, (w[1] * MAX_HANDOFF_RATE) / l, (w[2] * MAX_HANDOFF_RATE) / l]
-    }
-  }
-  const hz = Math.hypot(d[0], d[2])
-  const ref: V3 = hz > 0.02 ? [d[0] / hz, 0, d[2] / hz] : [1, 0, 0]
-  const target = (i: number, prev: V3): V3 => {
-    const g = v3at(vel, i), wd = v3at(wind, i)
-    return attitudeTarget(modeAt(i), [g[0] - wd[0], g[1] - wd[1], g[2] - wd[2]], ref, prev)
-  }
-  let tPrev = target(start, d)
-  for (let i = start + 1; i < end; i++) {
-    const dt = t[i] - t[i - 1]
-    if (inp.ground !== undefined && i >= inp.ground) { axis[3 * i] = d[0]; axis[3 * i + 1] = d[1]; axis[3 * i + 2] = d[2]; continue }
-    const tNext = target(i, tPrev)
-    if (dt > 1e-9) {
-      const m = Math.max(1, Math.ceil(dt / MAX_SUBSTEP)), h = dt / m
-      for (let s = 1; s <= m; s++) {
-        const f = s / m
-        const T = normalize3([tPrev[0] + (tNext[0] - tPrev[0]) * f, tPrev[1] + (tNext[1] - tPrev[1]) * f, tPrev[2] + (tNext[2] - tPrev[2]) * f], tNext)
-        // critically damped response on the sphere: a spring of angular stiffness w0^2 towards the target along the great circle, damping 2 w0.
-        // (A response of the unit vector itself would cut through the sphere and flip abruptly when the target is nearly opposite.)
-        const c = dot(d, T)
-        const phi = Math.acos(Math.max(-1, Math.min(1, c)))
-        let toward: V3 = [T[0] - c * d[0], T[1] - c * d[1], T[2] - c * d[2]]
-        if (len3(toward) < 1e-9) toward = cross(d, Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]) // exactly opposite: any way round
-        toward = normalize3(toward, [0, 0, 0])
-        const k = w0 * w0 * phi
-        w = [w[0] + (k * toward[0] - 2 * w0 * w[0]) * h, w[1] + (k * toward[1] - 2 * w0 * w[1]) * h, w[2] + (k * toward[2] - 2 * w0 * w[2]) * h]
-        w = [w[0] - dot(w, d) * d[0], w[1] - dot(w, d) * d[1], w[2] - dot(w, d) * d[2]]
-        const speed = len3(w)
-        if (speed > 1e-12) {
-          const ang = speed * h, cs = Math.cos(ang), sn = Math.sin(ang), nrm = cross(d, [w[0] / speed, w[1] / speed, w[2] / speed])
-          const rot = (v: V3): V3 => { const cv = cross(nrm, v), nv = dot(nrm, v); return [v[0] * cs + cv[0] * sn + nrm[0] * nv * (1 - cs), v[1] * cs + cv[1] * sn + nrm[1] * nv * (1 - cs), v[2] * cs + cv[2] * sn + nrm[2] * nv * (1 - cs)] }
-          d = normalize3(rot(d), d)
-          w = rot(w)
-          w = [w[0] - dot(w, d) * d[0], w[1] - dot(w, d) * d[1], w[2] - dot(w, d) * d[2]]
-        }
-      }
-    }
-    tPrev = tNext
-    axis[3 * i] = d[0]; axis[3 * i + 1] = d[1]; axis[3 * i + 2] = d[2]
-  }
-  return axis
-}
 
 /** Events that make OpenRocket stop computing the attitude. */
 const FREEZE_EVENTS = ['RECOVERY_DEVICE_DEPLOYMENT', 'TUMBLE']
@@ -267,6 +94,56 @@ export function anglesFromAxis(a: V3): { theta: number; phi: number } {
   const e = a[0], u = a[1], n = -a[2]
   return { theta: Math.atan2(u, Math.hypot(e, n)), phi: (Math.atan2(e, n) + 2 * Math.PI) % (2 * Math.PI) }
 }
+
+/** Body frame of the physics (z along the nose) -> the drawn mesh (nose along -x): mesh = body * MESH_FROM_BODY. */
+const BODY_TO_MESH: Quat = quatAxisAngle([0, 1, 0], -Math.PI / 2)
+const MESH_FROM_BODY: Quat = [-BODY_TO_MESH[0], -BODY_TO_MESH[1], -BODY_TO_MESH[2], BODY_TO_MESH[3]]
+
+/** What the derivation used, for the note in the UI. */
+export interface DerivedDevice {
+  name: string
+  kind: 'parachute' | 'streamer' | 'unknown'
+  /** The design says where it attaches (false = the default was used). */
+  known: boolean
+  side: AttachSide
+  /** Attachment point, metres ahead of (+) or behind (-) the CG. */
+  z: number
+  tether: number
+  cord: { length: number; material: string | null } | null
+  mountedIn: string
+  anchor: string
+  /** Time of its deployment event. */
+  time: number
+}
+export interface DerivedInfo {
+  /** Mode at the handoff. */
+  kind: AttitudeMode
+  devices: DerivedDevice[]
+  /** Time the rocket starts to tumble (no chute), if it does. */
+  tumbleFrom: number | null
+  /** Mass properties and the aerodynamic data taken from OpenRocket's last real samples. */
+  mass: number
+  ixx: number
+  izz: number
+  cna: number
+  /** Centre of pressure relative to the CG, m (negative = aft = stable). */
+  zCp: number
+  /** The time the derivation ends (ground contact or the end of the data). */
+  tEnd: number
+}
+
+/** The derived attitude, densely sampled (the rotation can be faster than OpenRocket's sample spacing). */
+export interface DenseAttitude {
+  n: number
+  t: Float64Array
+  /** Mesh -> world rotation [x,y,z,w], 4 per record. */
+  quat: Float64Array
+  axis: Float64Array
+  /** theta, phi, angle of attack, roll / pitch / yaw rate, by OpenRocket's variable keys. */
+  series: Record<string, Float64Array>
+}
+/** Variables the derivation provides (and the Visualizer reads from `att`) after the handoff. */
+export const DERIVED_KEYS = ['vertical_orientation_zenith', 'lateral_orientation_azimuth', 'angle_of_attack', 'roll_rate', 'pitch_rate', 'yaw_rate'] as const
 
 // ------------------------------------------------------------------ tracks
 export interface TrackEvent { type: string; label: string; time: number; source?: string }
@@ -294,14 +171,18 @@ export interface BranchTrack {
   birth: number
   events: TrackEvent[]
   /**
-   * Time from which the attitude of this branch is NOT OpenRocket's but derived by OPRocket (`deriveAttitude`): from the first recovery device
+   * Time from which the attitude of this branch is NOT OpenRocket's but derived by OPRocket (descentPhysics.ts): from the first recovery device
    * deployment / tumbling of the branch until its end. NaN = every sample is OpenRocket's own attitude.
    */
   derivedFrom: number
   /** What the derivation assumed at `derivedFrom`: 'recovery' (hanging under a parachute / streamer) or 'tumble' (tumbling without one). */
   derivedKind: AttitudeMode | null
-  /** 1 where the sample's attitude (axis, quat, and the theta/phi series) was derived, else 0. */
+  /** 1 where the sample's attitude (axis, quat, and the derived series) comes from the derivation, else 0. */
   derived: Uint8Array
+  /** What the derivation used (devices and where they attach, mass properties); null when nothing is derived. */
+  derivedInfo: DerivedInfo | null
+  /** The derived attitude at fine time steps (used by `poseAt` / `seriesAt` from `derivedFrom` on); null when nothing is derived. */
+  att: DenseAttitude | null
 }
 
 /** Flight variables the Visualizer asks the engine for. */
@@ -309,7 +190,9 @@ export const VIZ_VARIABLES = [
   'time', 'altitude', 'position_east_of_launch', 'position_north_of_launch', 'lateral_distance', 'lateral_direction',
   'vertical_orientation_zenith', 'lateral_orientation_azimuth', 'roll_rate', 'pitch_rate', 'yaw_rate', 'angle_of_attack',
   'vertical_velocity', 'total_velocity', 'lateral_velocity', 'vertical_acceleration', 'total_acceleration', 'mach_number', 'thrust', 'drag_force',
-  'stability_margin_calibers', 'cg_location', 'cp_location', 'mass', 'wind_velocity', 'wind_direction'
+  'stability_margin_calibers', 'cg_location', 'cp_location', 'mass', 'wind_velocity', 'wind_direction',
+  // what the descent physics needs
+  'air_density', 'longitudinal_moment_of_inertia', 'rotational_moment_of_inertia', 'normal_force_coefficient', 'axial_drag_coefficient', 'reference_area', 'reference_length'
 ]
 
 function toFloat(a: ArrayLike<number | null> | undefined, n: number): Float64Array | null {
@@ -376,7 +259,175 @@ export function continuousAnchor(t: ArrayLike<number>, cg: Float64Array | null, 
   return out
 }
 
-export function buildBranchTrack(b: FlightBranch, birth: number, sepTimes: number[]): BranchTrack | null {
+/** Where a branch gets its design knowledge from: the analysed design, the branch plan (which stages a branch carries) and the branch's index. */
+export interface DesignContext { design?: DesignInfo | null; plan?: BranchPlan[]; index: number }
+
+const lastFinite = (a: Float64Array | undefined, from: number, fb: number): number => {
+  if (!a) return fb
+  for (let i = Math.min(from, a.length - 1); i >= 0; i--) if (Number.isFinite(a[i])) return a[i]
+  return fb
+}
+const median = (v: number[]): number => { const s = v.slice().sort((x, y) => x - y); return s.length ? s[s.length >> 1] : NaN }
+
+interface DescentArrays {
+  t: Float64Array; n: number; pos: Float64Array; vel: Float64Array; axis: Float64Array; quat: Float64Array
+  series: Record<string, Float64Array>; events: TrackEvent[]; ctx: DesignContext
+}
+
+/**
+ * Everything the physics needs to start from sample `k`: OpenRocket's attitude and angular rate there, the air and the chute force along the
+ * rest of the flight, the mass properties and aerodynamics from its last real samples, and the devices of the branch with where the design
+ * attaches them. `opts.predict` = use the same machinery on a part of the flight OpenRocket did compute (no tethers, free rocket), for checks.
+ */
+function descentInput(o: DescentArrays, k: number, opts: { predict?: { tEnd: number } } = {}): { input: DescentInput; info: DerivedInfo } {
+  const { t, n, series, events, ctx } = o
+  const fin = (key: string, from: number, fb: number): number => lastFinite(series[key], from, fb)
+  // ---- air and canopy force, sample by sample
+  const sw = carry(series['wind_velocity'] ?? null, 0), wd = carry(series['wind_direction'] ?? null, 0)
+  const wind = new Float64Array(n * 3)
+  for (let i = 0; i < n; i++) { const v = windBlowVector(wd ? wd[i] : 0), s = sw ? sw[i] : 0; wind[3 * i] = v[0] * s; wind[3 * i + 1] = v[1] * s; wind[3 * i + 2] = v[2] * s }
+  const rho = new Float64Array(n), drag = new Float64Array(n)
+  for (let i = 0; i < n; i++) { rho[i] = fin('air_density', i, 1.2); drag[i] = Number.isFinite(series['drag_force']?.[i]) ? series['drag_force'][i] : 0 }
+  // ---- mass properties, geometry and aerodynamics from OpenRocket's last real samples
+  const mass = fin('mass', k, 1)
+  const dia = Math.max(1e-3, fin('reference_length', k, 0.05))
+  const aRef = Math.max(1e-6, fin('reference_area', k, Math.PI * dia * dia / 4))
+  const xCg = fin('cg_location', k, NaN)
+  const design = ctx.design ?? null
+  // extent of the airframe this branch still carries
+  let x0 = Infinity, x1 = -Infinity
+  if (design && ctx.plan && Number.isFinite(xCg)) {
+    const owners = stageOwners(design.stages, ctx.plan, t[k])
+    for (const [sid, bi] of owners) if (bi === ctx.index) { const e = design.extents.get(sid); if (e) { x0 = Math.min(x0, e.x0); x1 = Math.max(x1, e.x1) } }
+  }
+  const cgOk = Number.isFinite(xCg)
+  if (!(x1 > x0)) { x0 = 0; x1 = cgOk ? 2 * xCg : 10 * dia } // unknown: assume the CG is in the middle
+  const len = x1 - x0
+  const cg = cgOk ? xCg : (x0 + x1) / 2
+  const cpRaw = fin('cp_location', k - 1, NaN)
+  const xCp = Number.isFinite(cpRaw) && cpRaw > 0 ? cpRaw : cg + 1.5 * dia // no CP: assume a stable rocket
+  const ixx = fin('longitudinal_moment_of_inertia', k, NaN), izz = fin('rotational_moment_of_inertia', k, NaN)
+  const ixxV = Number.isFinite(ixx) && ixx > 0 ? ixx : mass * len * len / 12
+  const izzV = Number.isFinite(izz) && izz > 0 ? izz : mass * dia * dia / 8
+  // normal force from the last real samples: CN = CNa sin(alpha) up to a separation limit CN_max. The slope comes from the small angles, the
+  // limit from the large ones (a rocket that hangs or tumbles sees large angles).
+  const cn = series['normal_force_coefficient'], aoa = series['angle_of_attack']
+  const small: number[] = [], big: number[] = [], bigSlope: number[] = []
+  for (let i = Math.max(0, k - 60); i < k; i++) {
+    const c = cn?.[i], a = aoa?.[i]
+    if (!Number.isFinite(c) || !Number.isFinite(a) || a <= 0.03 || a >= 1.5) continue
+    if (a < 0.35) small.push(c / Math.sin(a)); else { big.push(c); bigSlope.push(c / Math.sin(a)) }
+  }
+  const pick = (v: number[]): number => { const m = median(v); return Number.isFinite(m) && m > 0 ? m : NaN }
+  const cna = [pick(small), pick(bigSlope), 6].find((x) => Number.isFinite(x))!
+  const cnMax = big.length >= 2 && Number.isFinite(pick(big)) ? Math.max(pick(big), 0.2 * cna) : Infinity
+  const cdAx = Math.min(1.5, Math.max(0.2, fin('axial_drag_coefficient', k - 1, 0.6)))
+
+  // ---- devices deployed by this branch (in the order of their events), matched to the design
+  const predict = !!opts.predict
+  const depl = predict ? [] : events.filter((e) => e.type === 'RECOVERY_DEVICE_DEPLOYMENT').sort((a, b) => a.time - b.time)
+  const used = new Set<string>()
+  const tethers: DeployedTether[] = [], devices: DerivedDevice[] = []
+  for (const e of depl) {
+    const own = design && ctx.plan ? stageOwners(design.stages, ctx.plan, e.time) : new Map<string, number>()
+    const cand = (design?.devices ?? []).filter((d) => d.name === e.source && !used.has(d.id) && (own.size === 0 || own.get(d.stageId) === ctx.index))
+    const d: DeviceSpec | undefined = cand[0] ?? (design?.devices ?? []).find((x) => x.name === e.source && !used.has(x.id))
+    if (d) used.add(d.id)
+    const z = d ? cg - d.xAttach : 0.25 * len // unknown device: attached forward
+    const length = (d ? d.cordLength : DEFAULT_CORD_LENGTH) + (d ? d.lineLength : 0)
+    const cc = CORD_CLASSES[d ? d.cordClass : 'nylon']
+    tethers.push({ time: e.time, z, length, cda: d ? d.cda : 0.3, omega: cc.omega, zeta: cc.zeta })
+    devices.push({
+      name: e.source ?? (d?.name ?? 'Recovery device'), kind: d ? d.kind : 'unknown', known: !!d, side: attachSide(z, len), z, tether: length,
+      cord: d && d.hasCord ? { length: d.cordLength, material: d.cordMaterial } : null, mountedIn: d ? d.parentName : 'unknown', anchor: d ? d.anchor : 'default', time: e.time
+    })
+  }
+  // ---- what the rocket is doing when: tumbling (free) or hanging (tethers)
+  const phases: PhaseChange[] = predict ? [{ time: t[k], mode: 'tumble' }]
+    : events.filter((e) => FREEZE_EVENTS.includes(e.type)).sort((a, b) => a.time - b.time).map((e) => ({ time: e.time, mode: e.type === 'TUMBLE' ? 'tumble' : 'recovery' }))
+  let mode0: AttitudeMode = phases.length ? phases[0].mode : 'recovery'
+  for (const p of phases) { if (p.time <= t[k] + 1e-6) mode0 = p.mode; else break }
+  const tumbleEv = predict ? undefined : events.find((e) => e.type === 'TUMBLE')
+  // ---- end of the derivation: ground contact
+  const hit = events.find((e) => e.type === 'GROUND_HIT')
+  const up = series['altitude']
+  let tEnd = t[n - 1]
+  if (opts.predict) tEnd = opts.predict.tEnd
+  else if (hit) tEnd = Math.min(tEnd, Math.max(t[k], hit.time))
+  else if (up) for (let i = k + 1; i < n; i++) if (up[i] <= 0.01) { tEnd = t[i]; break }
+  // ---- initial state: OpenRocket's last attitude and angular rate
+  const qMesh0: Quat = [o.quat[4 * k], o.quat[4 * k + 1], o.quat[4 * k + 2], o.quat[4 * k + 3]]
+  const q0 = quatNormalize(quatMul(qMesh0, BODY_TO_MESH))
+  const ax = (i: number): V3 => [o.axis[3 * i], o.axis[3 * i + 1], o.axis[3 * i + 2]]
+  let j = k - 1
+  while (j > 0 && t[k] - t[j] < 0.15 && k - j < 8) j--
+  let wBody: V3 = [0, 0, 0]
+  if (k >= 1 && t[k] - t[j] > 1e-6) {
+    const a = ax(k), aj = ax(j), ad: V3 = [(a[0] - aj[0]) / (t[k] - t[j]), (a[1] - aj[1]) / (t[k] - t[j]), (a[2] - aj[2]) / (t[k] - t[j])]
+    wBody = quatRotate([-q0[0], -q0[1], -q0[2], q0[3]], cross(a, ad)) // the transverse angular velocity that carries the nose along
+  }
+  wBody = [wBody[0], wBody[1], fin('roll_rate', predict ? k : k - 1, 0)]
+  const mag = len3(wBody)
+  if (mag > 20) wBody = [wBody[0] * 20 / mag, wBody[1] * 20 / mag, wBody[2] * 20 / mag]
+  // damping of the swing: a fraction of critical for the hang (CdA-weighted lever arm)
+  const totCda = tethers.reduce((s, d) => s + d.cda, 0)
+  const rEff = totCda > 0 ? tethers.reduce((s, d) => s + d.cda * Math.abs(d.z), 0) / totCda : 0
+  const rotDamp = tethers.length ? 2 * HANG_ZETA * Math.sqrt(ixxV * mass * 9.81 * Math.max(rEff, 0.02)) : 0
+  // sway of the CG under the canopy (pendulum of the shroud + cord length): the same fraction of critical damping
+  const hangLen = tethers.length ? tethers.reduce((a, d) => a + d.cda * (d.length + Math.abs(d.z)), 0) / totCda : 1
+  const swingDamp = tethers.length ? 2 * HANG_ZETA * mass * Math.sqrt(9.81 / Math.max(hangLen, 0.3)) : 0
+  const input: DescentInput = {
+    t, vel: o.vel, wind, rho, drag, k, q0, w0: wBody, phases: phases.length ? phases : [{ time: t[k], mode: 'recovery' }], tethers, tEnd,
+    body: { mass, ixx: ixxV, izz: izzV, omegaT: CORD_CLASSES.nylon.omega, zetaT: CORD_CLASSES.nylon.zeta, cna, cnMax, aRef, zCp: cg - xCp, aPlan: dia * len, zLo: cg - x1, zHi: cg - x0, cdCross: 1.2, cdAxial: cdAx, rotDamp, swingDamp, rollDamp: 1 / ROLL_TAU, gMin: 2 }
+  }
+  return { input, info: { kind: mode0, devices, tumbleFrom: tumbleEv ? tumbleEv.time : null, mass, ixx: ixxV, izz: izzV, cna, zCp: cg - xCp, tEnd } }
+}
+
+/** Check for the physics: OpenRocket's attitude over a part of the flight it did compute (samples i0 .. i1), predicted by the same model from sample i0 on
+ * (free rocket: aerodynamics and inertia only, velocity and wind from the data). Returns the predicted nose vector at every dense record. */
+export function predictCoast(tr: BranchTrack, i0: number, i1: number, ctx: DesignContext = { index: 0 }): { t: Float64Array; axis: Float64Array; n: number } {
+  const o: DescentArrays = { t: tr.t, n: tr.n, pos: tr.pos, vel: tr.vel, axis: tr.axis, quat: tr.quat, series: tr.series, events: tr.events, ctx }
+  const { input } = descentInput(o, i0, { predict: { tEnd: tr.t[i1] } })
+  const r = runDescent(input)
+  return { t: r.t.slice(0, r.n), axis: r.axis.slice(0, 3 * r.n), n: r.n }
+}
+
+/**
+ * Integrates the attitude of one branch from the sample k0 (the first one OpenRocket did not compute) to the ground and writes the result into
+ * the track: the sample arrays (axis, quat, series) from k0 on, plus the dense `att`. Everything before k0 is OpenRocket's and is not touched.
+ */
+function deriveBranch(o: DescentArrays & { units: Record<string, string> }, k0: number): { att: DenseAttitude; info: DerivedInfo } {
+  const { t, n, series } = o
+  const { input, info } = descentInput(o, k0)
+  const res = runDescent(input)
+  // ---- dense attitude (mesh quaternions, theta / phi, rates)
+  const m = res.n
+  const att: DenseAttitude = { n: m, t: res.t.slice(0, m), quat: new Float64Array(4 * m), axis: res.axis.slice(0, 3 * m), series: {} }
+  for (const k of DERIVED_KEYS) att.series[k] = new Float64Array(m)
+  for (let i = 0; i < m; i++) {
+    const qb: Quat = [res.q[4 * i], res.q[4 * i + 1], res.q[4 * i + 2], res.q[4 * i + 3]]
+    att.quat.set(quatNormalize(quatMul(qb, MESH_FROM_BODY)), 4 * i)
+    const g = anglesFromAxis([res.axis[3 * i], res.axis[3 * i + 1], res.axis[3 * i + 2]])
+    att.series['vertical_orientation_zenith'][i] = g.theta; att.series['lateral_orientation_azimuth'][i] = g.phi
+    att.series['angle_of_attack'][i] = res.aoa[i]; att.series['roll_rate'][i] = res.rollRate[i]
+    att.series['pitch_rate'][i] = res.pitchRate[i]; att.series['yaw_rate'][i] = res.yawRate[i]
+  }
+  // ---- the sample arrays from k0 on follow the dense attitude (held after the ground contact)
+  const unitsFor: Record<string, string> = { vertical_orientation_zenith: 'rad', lateral_orientation_azimuth: 'rad', angle_of_attack: 'rad', roll_rate: 'rad/s', pitch_rate: 'rad/s', yaw_rate: 'rad/s' }
+  for (const k of DERIVED_KEYS) { series[k] = series[k] ?? new Float64Array(n).fill(NaN); o.units[k] ??= unitsFor[k] }
+  for (let i = k0; i < n; i++) {
+    const s = locate(att.t, Math.min(t[i], att.t[m - 1])), a = Math.min(s.i, m - 1), c = Math.min(s.i + 1, m - 1)
+    const qa: Quat = [att.quat[4 * a], att.quat[4 * a + 1], att.quat[4 * a + 2], att.quat[4 * a + 3]], qc: Quat = [att.quat[4 * c], att.quat[4 * c + 1], att.quat[4 * c + 2], att.quat[4 * c + 3]]
+    const q = quatSlerp(qa, qc, s.f)
+    o.quat.set(q, 4 * i)
+    const nose = quatRotate(q, MESH_NOSE)
+    o.axis[3 * i] = nose[0]; o.axis[3 * i + 1] = nose[1]; o.axis[3 * i + 2] = nose[2]
+    for (const k of DERIVED_KEYS) series[k][i] = lerpSeries(att.series[k], { i: a, f: c === a ? 0 : s.f })
+  }
+  return { att, info }
+}
+
+export function buildBranchTrack(b: FlightBranch, birth: number, sepTimes: number[], ctx: DesignContext = { index: 0 }): BranchTrack | null {
   const timeRaw = b.data?.['time']
   const n = timeRaw?.length ?? 0
   if (n < 1) return null
@@ -407,34 +458,20 @@ export function buildBranchTrack(b: FlightBranch, birth: number, sepTimes: numbe
     }
     axis[3 * i] = a[0]; axis[3 * i + 1] = a[1]; axis[3 * i + 2] = a[2]
   }
-  // After a recovery deployment / tumble OpenRocket stops computing the attitude: replace its frozen value by the derived one.
   const events = (b.events ?? []).map((e) => ({ type: e.type, label: e.label, time: e.time, source: e.source }))
+  const quat = buildQuaternions(t, axis, series['roll_rate'] ?? null)
   const derived = new Uint8Array(n)
-  let derivedFrom = NaN, derivedKind: AttitudeMode | null = null
+  let derivedFrom = NaN, derivedKind: AttitudeMode | null = null, derivedInfo: DerivedInfo | null = null, att: DenseAttitude | null = null
+  // After a recovery deployment / tumble OpenRocket stops computing the attitude: integrate it (descentPhysics) from its last real value.
   const k0 = derivedStart(t, series['angle_of_attack'] ?? null, events)
   if (k0 >= 0) {
-    const sw = carry(series['wind_velocity'] ?? null, 0), wd = carry(series['wind_direction'] ?? null, 0)
-    const wind = new Float64Array(n * 3)
-    for (let i = 0; i < n; i++) { const v = windBlowVector(wd ? wd[i] : 0), s = sw ? sw[i] : 0; wind[3 * i] = v[0] * s; wind[3 * i + 1] = v[1] * s; wind[3 * i + 2] = v[2] * s }
-    const changes = events.filter((e) => FREEZE_EVENTS.includes(e.type)).sort((x, y) => x.time - y.time)
-    const modeAt = (i: number): AttitudeMode => { let m: AttitudeMode = 'recovery'; for (const e of changes) { if (e.time > t[i] + 1e-6) break; m = e.type === 'TUMBLE' ? 'tumble' : 'recovery' } return m }
-    const hit = events.find((e) => e.type === 'GROUND_HIT')
-    let ground: number | undefined
-    for (let i = k0 + 1; i < n; i++) if (hit ? t[i] >= hit.time - 1e-6 : up && up[i] <= 0.01) { ground = i; break }
-    deriveAttitude({ t, vel, wind, axis, start: k0, modeAt, ground })
+    const r = deriveBranch({ t, n, pos, vel, axis, quat, series, units, events, ctx }, k0)
+    att = r.att; derivedInfo = r.info; derivedKind = r.info.kind
     for (let i = k0; i < n; i++) derived[i] = 1
-    derivedFrom = t[k0]; derivedKind = modeAt(k0)
-    // the readout shows the derived attitude through the same channels
-    const th = new Float64Array(n), ph = new Float64Array(n)
-    for (let i = 0; i < n; i++) {
-      if (i > k0) { const g = anglesFromAxis([axis[3 * i], axis[3 * i + 1], axis[3 * i + 2]]); th[i] = g.theta; ph[i] = g.phi } else { th[i] = theta ? theta[i] : Math.PI / 2; ph[i] = phi ? phi[i] : 0 }
-    }
-    series['vertical_orientation_zenith'] = th; series['lateral_orientation_azimuth'] = ph
-    units['vertical_orientation_zenith'] ??= 'rad'; units['lateral_orientation_azimuth'] ??= 'rad'
+    derivedFrom = t[k0]
   }
-  const quat = buildQuaternions(t, axis, series['roll_rate'] ?? null)
   const anchor = continuousAnchor(t, carry(series['cg_location'] ?? null, NaN), sepTimes)
-  return { name: b.name, n, t, pos, axis, vel, quat, anchor, series, units, birth, events, derivedFrom, derivedKind, derived }
+  return { name: b.name, n, t, pos, axis, vel, quat, anchor, series, units, birth, events, derivedFrom, derivedKind, derived, derivedInfo, att }
 }
 
 export interface FlightTracks {
@@ -449,14 +486,16 @@ export interface FlightTracks {
   maxAltitude: number
 }
 
-export function buildFlightTracks(branches: FlightBranch[]): FlightTracks | null {
+export function buildFlightTracks(branches: FlightBranch[], design: DesignInfo | null = null): FlightTracks | null {
   // separation events (by time) of the whole flight; branch i > 0 is born at the separation event whose source is the branch's name
   const sepTimes: number[] = []
   for (const b of branches) for (const e of b.events ?? []) if (e.type === 'STAGE_SEPARATION' && !sepTimes.some((x) => Math.abs(x - e.time) < 1e-6)) sepTimes.push(e.time)
   const tracks: BranchTrack[] = []
+  const births = branches.map((b, i) => (i === 0 ? 0 : branchBirth(b, branches[0])))
+  const plan = planBranches(branches.map((b, i) => ({ name: b.name, birth: births[i], events: (b.events ?? []).map((e) => ({ type: e.type, label: e.label, time: e.time, source: e.source })) })))
   branches.forEach((b, i) => {
-    const birth = i === 0 ? 0 : branchBirth(b, branches[0])
-    const tr = buildBranchTrack(b, birth, sepTimes)
+    const birth = births[i]
+    const tr = buildBranchTrack(b, birth, sepTimes, { design, plan, index: i })
     if (tr) tracks.push({ ...tr, birth })
   })
   if (!tracks.length) return null
@@ -504,6 +543,8 @@ export function lerpSeries(a: ArrayLike<number>, s: Sample): number {
 }
 /** Value of a flight variable at time x (NaN when the track does not have it or the value is a gap). */
 export function seriesAt(tr: BranchTrack, key: string, x: number): number {
+  const d = tr.att?.series[key]
+  if (d && tr.att && isDerivedAt(tr, x)) return lerpSeries(d, locate(tr.att.t, x)) // the derived attitude is sampled finer than OpenRocket's data
   const a = tr.series[key]
   return a ? lerpSeries(a, locate(tr.t, x)) : NaN
 }
@@ -516,11 +557,19 @@ export interface Pose { pos: V3; quat: Quat; axis: V3; vel: V3; anchor: number; 
 export function poseAt(tr: BranchTrack, x: number): Pose {
   const s = locate(tr.t, x), i = s.i, j = Math.min(i + 1, tr.n - 1), f = tr.n < 2 ? 0 : s.f
   const l3 = (arr: Float64Array): V3 => [0, 1, 2].map((k) => arr[3 * i + k] + (arr[3 * j + k] - arr[3 * i + k]) * f) as V3
-  const qa: Quat = [tr.quat[4 * i], tr.quat[4 * i + 1], tr.quat[4 * i + 2], tr.quat[4 * i + 3]]
-  const qb: Quat = [tr.quat[4 * j], tr.quat[4 * j + 1], tr.quat[4 * j + 2], tr.quat[4 * j + 3]]
-  const a = tr.anchor
-  const an = Number.isFinite(a[i]) && Number.isFinite(a[j]) ? a[i] + (a[j] - a[i]) * f : Number.isFinite(a[i]) ? a[i] : Number.isFinite(a[j]) ? a[j] : NaN
-  return { pos: l3(tr.pos), quat: quatSlerp(qa, qb, f), axis: normalize3(l3(tr.axis)), vel: l3(tr.vel), anchor: an, derived: isDerivedAt(tr, x) }
+  const derived = isDerivedAt(tr, x)
+  let quat: Quat, axis: V3
+  if (derived && tr.att) {
+    const d = tr.att, u = locate(d.t, x), a = u.i, c = Math.min(a + 1, d.n - 1), g = d.n < 2 ? 0 : u.f
+    quat = quatSlerp([d.quat[4 * a], d.quat[4 * a + 1], d.quat[4 * a + 2], d.quat[4 * a + 3]], [d.quat[4 * c], d.quat[4 * c + 1], d.quat[4 * c + 2], d.quat[4 * c + 3]], g)
+    axis = normalize3(quatRotate(quat, MESH_NOSE))
+  } else {
+    quat = quatSlerp([tr.quat[4 * i], tr.quat[4 * i + 1], tr.quat[4 * i + 2], tr.quat[4 * i + 3]], [tr.quat[4 * j], tr.quat[4 * j + 1], tr.quat[4 * j + 2], tr.quat[4 * j + 3]], f)
+    axis = normalize3(l3(tr.axis))
+  }
+  const an = tr.anchor
+  const anchor = Number.isFinite(an[i]) && Number.isFinite(an[j]) ? an[i] + (an[j] - an[i]) * f : Number.isFinite(an[i]) ? an[i] : Number.isFinite(an[j]) ? an[j] : NaN
+  return { pos: l3(tr.pos), quat, axis, vel: l3(tr.vel), anchor, derived }
 }
 
 // ------------------------------------------------------------------ events
